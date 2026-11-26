@@ -1387,3 +1387,435 @@ class BackofficeFlowTests(TestCase):
         self.assertEqual(order.payment_status, CustomerOrder.PaymentStatus.REFUNDED)
         self.assertEqual(order.total_amount, Decimal("0.00"))
         self.assertEqual(refund.amount, Decimal("200.00"))
+
+    def test_backoffice_partial_refund_paid_order_item_does_not_restore_stock(self):
+        order = create_backoffice_order(
+            {
+                "customer_name": "Стол 23",
+                "phone": "",
+                "comment": "Возврат одной позиции после выдачи",
+                "mark_as_paid": True,
+                "payment_method": CustomerOrder.PaymentMethod.CASH,
+            },
+            [(self.item, 2)],
+            actor=self.manager,
+        )
+        order_item = order.items.get()
+        transition_order_status(order, CustomerOrder.Status.PREPARING, actor=self.barista)
+        transition_order_status(order, CustomerOrder.Status.READY, actor=self.barista)
+        transition_order_status(order, CustomerOrder.Status.COMPLETED, actor=self.barista)
+
+        self.client.force_login(self.manager)
+        response = self.client.post(
+            reverse("backoffice_order_item_refund", args=[order_item.pk]),
+            {
+                "next": reverse("backoffice_order_create"),
+                "quantity": "1",
+                "external_reference": "refund-item-23",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        order.refresh_from_db()
+        order_item.refresh_from_db()
+        refund = OrderPayment.objects.get(
+            order=order,
+            operation_type=OrderPayment.OperationType.REFUND,
+        )
+        self.assertEqual(order.status, CustomerOrder.Status.COMPLETED)
+        self.assertEqual(order.payment_status, CustomerOrder.PaymentStatus.PAID)
+        self.assertEqual(order.total_amount, Decimal("310.00"))
+        self.assertEqual(order_item.refunded_quantity, 1)
+        self.assertEqual(order_item.active_quantity, 1)
+        self.assertEqual(refund.amount, Decimal("310.00"))
+        self.assertEqual(refund.external_reference, "refund-item-23")
+        self.assertEqual(Ingredient.objects.get(pk=self.banana.pk).available_quantity, Decimal("760.00"))
+        self.assertFalse(
+            order.stock_movements.filter(
+                movement_type=StockMovement.MovementType.ORDER_RETURN,
+                order_item=order_item,
+            ).exists()
+        )
+        self.assertTrue(
+            ActionLog.objects.filter(
+                action_type=ActionLog.ActionType.ORDER_ITEM_REFUNDED,
+                target_id=order.pk,
+            ).exists()
+        )
+
+    def test_backoffice_order_print_page_renders_order_details(self):
+        order = create_backoffice_order(
+            {
+                "customer_name": "Стол 8",
+                "phone": "+7 900 000-00-08",
+                "comment": "Без сахара",
+                "mark_as_paid": True,
+                "payment_method": CustomerOrder.PaymentMethod.CARD,
+            },
+            [(self.item, 2)],
+            actor=self.manager,
+        )
+
+        self.client.force_login(self.manager)
+        response = self.client.get(reverse("backoffice_order_print", args=[order.pk]))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, order.order_number)
+        self.assertContains(response, "Печатная форма заказа")
+        self.assertContains(response, "Protein Smoothie")
+        self.assertContains(response, "Без сахара")
+        self.assertContains(response, "Платежные операции")
+        self.assertContains(response, OrderPayment.objects.get(order=order).number)
+
+    def test_backoffice_payment_receipt_page_renders_payment_and_refund_receipts(self):
+        order = create_backoffice_order(
+            {
+                "customer_name": "Стол 14",
+                "phone": "+7 900 000-00-14",
+                "comment": "Упаковать отдельно",
+                "mark_as_paid": True,
+                "payment_method": CustomerOrder.PaymentMethod.CARD,
+            },
+            [(self.item, 1)],
+            actor=self.manager,
+        )
+        charge = OrderPayment.objects.get(
+            order=order,
+            operation_type=OrderPayment.OperationType.CHARGE,
+        )
+        refund = process_order_refund(order, actor=self.manager, external_reference="refund-14")
+
+        self.client.force_login(self.manager)
+        charge_response = self.client.get(reverse("backoffice_payment_receipt", args=[charge.pk]))
+        refund_response = self.client.get(reverse("backoffice_payment_receipt", args=[refund.pk]))
+
+        self.assertEqual(charge_response.status_code, 200)
+        self.assertContains(charge_response, "Чек оплаты")
+        self.assertContains(charge_response, charge.number)
+        self.assertContains(charge_response, "Форма заказа")
+
+        self.assertEqual(refund_response.status_code, 200)
+        self.assertContains(refund_response, "Чек возврата")
+        self.assertContains(refund_response, refund.number)
+        self.assertContains(refund_response, "refund-14")
+        self.assertContains(refund_response, "-310")
+
+    def test_kitchen_status_transition_moves_order_forward(self):
+        order = CustomerOrder.objects.create(
+            customer_name="Гость",
+            phone="",
+            comment="",
+            source=CustomerOrder.Source.BACKOFFICE,
+            status=CustomerOrder.Status.PAID,
+            payment_status=CustomerOrder.PaymentStatus.PAID,
+            total_amount=Decimal("310.00"),
+        )
+        order.items.create(
+            menu_item=self.item,
+            menu_item_name=self.item.name,
+            quantity=1,
+            unit_price=self.item.price,
+        )
+
+        self.client.force_login(self.barista)
+        response = self.client.post(
+            reverse("backoffice_order_status", args=[order.pk]),
+            {"status": CustomerOrder.Status.PREPARING},
+        )
+
+        self.assertEqual(response.status_code, 302)
+        order.refresh_from_db()
+        self.assertEqual(order.status, CustomerOrder.Status.PREPARING)
+        self.assertEqual(order.kitchen_actor, self.barista)
+        self.assertTrue(
+            ActionLog.objects.filter(
+                action_type=ActionLog.ActionType.ORDER_STATUS_CHANGED,
+                target_id=order.pk,
+            ).exists()
+        )
+
+    def test_backoffice_kitchen_exports_xlsx(self):
+        active_order = create_backoffice_order(
+            {
+                "customer_name": "Активный гость",
+                "phone": "",
+                "comment": "Без крышки",
+                "mark_as_paid": True,
+                "payment_method": CustomerOrder.PaymentMethod.CARD,
+            },
+            [(self.item, 1)],
+            actor=self.manager,
+        )
+        completed_order = create_backoffice_order(
+            {
+                "customer_name": "Выданный гость",
+                "phone": "",
+                "comment": "",
+                "mark_as_paid": True,
+                "payment_method": CustomerOrder.PaymentMethod.CASH,
+            },
+            [(self.item, 1)],
+            actor=self.manager,
+        )
+        transition_order_status(completed_order, CustomerOrder.Status.PREPARING, actor=self.barista)
+        transition_order_status(completed_order, CustomerOrder.Status.READY, actor=self.barista)
+        transition_order_status(completed_order, CustomerOrder.Status.COMPLETED, actor=self.barista)
+
+        self.client.force_login(self.barista)
+        response = self.client.get(
+            reverse("backoffice_kitchen"),
+            {"export": "xlsx"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response["Content-Type"],
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+        workbook = load_workbook(io.BytesIO(response.content))
+        self.assertEqual(workbook.sheetnames[:3], ["Сводка", "Активная очередь", "Позиции в работе"])
+        summary_sheet = workbook["Сводка"]
+        self.assertEqual(summary_sheet["A4"].value, "Активных заказов")
+        self.assertEqual(summary_sheet["B4"].value, 1)
+        active_sheet = workbook["Активная очередь"]
+        self.assertEqual(active_sheet["A4"].value, active_order.order_number)
+        completed_sheet = workbook["Завершенные"]
+        self.assertEqual(completed_sheet["A4"].value, completed_order.order_number)
+
+    def test_backoffice_kitchen_live_endpoint_returns_fragments(self):
+        active_order = create_backoffice_order(
+            {
+                "customer_name": "Активный live",
+                "phone": "",
+                "comment": "Без крышки",
+                "mark_as_paid": True,
+                "payment_method": CustomerOrder.PaymentMethod.CARD,
+            },
+            [(self.item, 1)],
+            actor=self.manager,
+        )
+        completed_order = create_backoffice_order(
+            {
+                "customer_name": "Выданный live",
+                "phone": "",
+                "comment": "",
+                "mark_as_paid": True,
+                "payment_method": CustomerOrder.PaymentMethod.CASH,
+            },
+            [(self.item, 1)],
+            actor=self.manager,
+        )
+        transition_order_status(completed_order, CustomerOrder.Status.PREPARING, actor=self.barista)
+        transition_order_status(completed_order, CustomerOrder.Status.READY, actor=self.barista)
+        transition_order_status(completed_order, CustomerOrder.Status.COMPLETED, actor=self.barista)
+
+        self.client.force_login(self.barista)
+        response = self.client.get(reverse("backoffice_kitchen_live"))
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertTrue(payload["ok"])
+        self.assertIn(active_order.order_number, payload["fragments"]["active_orders"])
+        self.assertIn(completed_order.order_number, payload["fragments"]["completed_orders"])
+        self.assertIn("Активные заказы", payload["fragments"]["metrics"])
+
+    def test_backoffice_shift_open_live_endpoint_returns_fragments(self):
+        shift = self._create_active_shift()
+        ShiftCashOperation.objects.create(
+            shift_session=shift,
+            operation_type=ShiftCashOperation.OperationType.CASH_OUT,
+            amount=Decimal("90.00"),
+            created_by=self.manager,
+            note="Размен на бар",
+        )
+
+        self.client.force_login(self.manager)
+        response = self.client.get(
+            reverse("backoffice_shift_open_live"),
+            {"shift": shift.number},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertTrue(payload["ok"])
+        self.assertIn("Активных смен", payload["fragments"]["metrics"])
+        self.assertIn(shift.number, payload["fragments"]["success_shift"])
+        self.assertIn("Сейчас в работе", payload["fragments"]["active_shifts"])
+        self.assertIn("Последние открытия смен", payload["fragments"]["side_panels"])
+
+    def test_backoffice_shift_close_live_endpoint_returns_fragments(self):
+        shift = self._create_active_shift(started_at=timezone.now() - timedelta(hours=2))
+        create_backoffice_order(
+            {
+                "customer_name": "Смена close",
+                "phone": "",
+                "comment": "",
+                "mark_as_paid": True,
+                "payment_method": CustomerOrder.PaymentMethod.CASH,
+            },
+            [(self.item, 1)],
+            actor=self.manager,
+        )
+        closure = ShiftClosure.objects.create(
+            shift_session=None,
+            opened_by=self.manager,
+            closed_by=self.director,
+            opened_by_name=self.manager.get_username(),
+            opened_by_role="Менеджер",
+            closed_by_name=self.director.get_username(),
+            closed_by_role="Директор",
+            started_at=shift.started_at,
+            closed_at=timezone.now() - timedelta(minutes=10),
+            opening_cash_amount=Decimal("500.00"),
+            expected_cash_amount=Decimal("710.00"),
+            actual_cash_amount=Decimal("700.00"),
+            cash_variance_amount=Decimal("-10.00"),
+            orders_count=1,
+            paid_orders_count=1,
+            revenue_total=Decimal("310.00"),
+            average_check=Decimal("310.00"),
+            cash_sales_total=Decimal("310.00"),
+            cashless_sales_total=Decimal("0.00"),
+            cash_refunds_total=Decimal("0.00"),
+            cash_operations_total=Decimal("0.00"),
+        )
+
+        self.client.force_login(self.manager)
+        response = self.client.get(
+            reverse("backoffice_shift_close_live"),
+            {"closure": closure.number},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertTrue(payload["ok"])
+        self.assertIn("Выручка", payload["fragments"]["preview_metrics"])
+        self.assertIn(closure.number, payload["fragments"]["success_closure"])
+        self.assertIn("Preview закрытия", payload["fragments"]["preview_snapshot"])
+        self.assertIn(shift.number, payload["fragments"]["side_panels"])
+
+    def test_backoffice_kitchen_ticket_page_renders_order_ticket(self):
+        order = create_backoffice_order(
+            {
+                "customer_name": "Гость кухни",
+                "phone": "",
+                "comment": "Без крышки",
+                "mark_as_paid": True,
+                "payment_method": CustomerOrder.PaymentMethod.CASH,
+            },
+            [(self.item, 1)],
+            actor=self.manager,
+        )
+        transition_order_status(order, CustomerOrder.Status.PREPARING, actor=self.barista)
+
+        self.client.force_login(self.barista)
+        response = self.client.get(reverse("backoffice_kitchen_ticket", args=[order.pk]))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Кухонный талон")
+        self.assertContains(response, order.order_number)
+        self.assertContains(response, "Protein Smoothie")
+        self.assertContains(response, "Без крышки")
+
+    def test_backoffice_orders_websocket_receives_refresh_signal(self):
+        order = create_backoffice_order(
+            {
+                "customer_name": "Стол socket",
+                "phone": "",
+                "comment": "",
+                "mark_as_paid": True,
+                "payment_method": CustomerOrder.PaymentMethod.CARD,
+            },
+            [(self.item, 1)],
+            actor=self.manager,
+        )
+
+        self.client.force_login(self.manager)
+        communicator = WebsocketCommunicator(
+            application,
+            "/ws/backoffice/orders/",
+            headers=self._backoffice_ws_headers(),
+        )
+
+        async def scenario():
+            connected, _ = await communicator.connect()
+            self.assertTrue(connected)
+            initial_message = await communicator.receive_json_from(timeout=1)
+            self.assertEqual(initial_message["kind"], "backoffice-ready")
+            self.assertEqual(initial_message["channel"], "orders")
+
+            def trigger_refresh():
+                order.comment = "Уточнить сироп"
+                with self.captureOnCommitCallbacks(execute=True):
+                    order.save(update_fields=["comment", "updated_at"])
+
+            await sync_to_async(trigger_refresh, thread_sensitive=True)()
+
+            refresh_message = await communicator.receive_json_from(timeout=1)
+            self.assertEqual(refresh_message["kind"], "backoffice-refresh")
+            self.assertEqual(refresh_message["channel"], "orders")
+            await communicator.disconnect()
+
+        async_to_sync(scenario)()
+
+    def test_backoffice_shifts_websocket_receives_refresh_signal(self):
+        self.client.force_login(self.manager)
+        communicator = WebsocketCommunicator(
+            application,
+            "/ws/backoffice/shifts/",
+            headers=self._backoffice_ws_headers(),
+        )
+
+        async def scenario():
+            connected, _ = await communicator.connect()
+            self.assertTrue(connected)
+            initial_message = await communicator.receive_json_from(timeout=1)
+            self.assertEqual(initial_message["kind"], "backoffice-ready")
+            self.assertEqual(initial_message["channel"], "shifts")
+
+            def trigger_refresh():
+                with self.captureOnCommitCallbacks(execute=True):
+                    ActionLog.objects.create(
+                        action_type=ActionLog.ActionType.SHIFT_OPENED,
+                        description="Тестовый live refresh смен",
+                    )
+
+            await sync_to_async(trigger_refresh, thread_sensitive=True)()
+
+            refresh_message = await communicator.receive_json_from(timeout=1)
+            self.assertEqual(refresh_message["kind"], "backoffice-refresh")
+            self.assertEqual(refresh_message["channel"], "shifts")
+            await communicator.disconnect()
+
+        async_to_sync(scenario)()
+
+    def test_backoffice_inventory_websocket_receives_refresh_signal(self):
+        self.client.force_login(self.manager)
+        communicator = WebsocketCommunicator(
+            application,
+            "/ws/backoffice/inventory/",
+            headers=self._backoffice_ws_headers(),
+        )
+
+        async def scenario():
+            connected, _ = await communicator.connect()
+            self.assertTrue(connected)
+            initial_message = await communicator.receive_json_from(timeout=1)
+            self.assertEqual(initial_message["kind"], "backoffice-ready")
+            self.assertEqual(initial_message["channel"], "inventory")
+
+            def trigger_refresh():
+                with self.captureOnCommitCallbacks(execute=True):
+                    ActionLog.objects.create(
+                        action_type=ActionLog.ActionType.STOCK_WRITEOFF,
+                        description="Тестовый live refresh склада",
+                    )
+
+            await sync_to_async(trigger_refresh, thread_sensitive=True)()
+
+            refresh_message = await communicator.receive_json_from(timeout=1)
+            self.assertEqual(refresh_message["kind"], "backoffice-refresh")
+            self.assertEqual(refresh_message["channel"], "inventory")
+            await communicator.disconnect()
+
+        async_to_sync(scenario)()
