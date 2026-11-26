@@ -1,0 +1,51 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "workspace"
+version = "0.1.0"
+description = "Reusable Docker-first Django template with Redis, Celery, and Tailwind."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "channels[daphne]>=4.1,<5.0",
+    "channels-redis>=4.2,<5.0",
+    "Django>=5.1,<6.0",
+    "celery[redis]>=5.4,<6.0",
+    "django-tailwind-cli>=4.5,<5.0",
+    "django-environ>=0.11,<0.13",
+    "flower>=2.0,<3.0",
+    "gunicorn>=22.0,<24.0",
+    "openpyxl>=3.1,<4.0",
+    "psycopg[binary]>=3.1,<4.0",
+    "qrcode[pil]>=8.0,<9.0",
+    "redis>=5.0,<7.0",
+    "whitenoise>=6.7,<7.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0,<9.0",
+    "pytest-django>=4.8,<5.0",
+    "ruff>=0.6,<0.13",
+]
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "workspace.settings.test"
+pythonpath = ["src"]
+python_files = ["tests.py", "test_*.py", "*_tests.py"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I"]
+ignore = ["E501"]
