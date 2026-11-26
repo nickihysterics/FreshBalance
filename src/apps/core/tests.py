@@ -1819,3 +1819,425 @@ class BackofficeFlowTests(TestCase):
             await communicator.disconnect()
 
         async_to_sync(scenario)()
+
+    def test_reports_page_shows_analytics_for_period(self):
+        create_backoffice_order(
+            {
+                "customer_name": "Гость 7",
+                "phone": "",
+                "comment": "",
+                "mark_as_paid": True,
+                "payment_method": CustomerOrder.PaymentMethod.CARD,
+            },
+            [(self.item, 2)],
+            actor=self.manager,
+        )
+        create_backoffice_order(
+            {
+                "customer_name": "Гость наличные",
+                "phone": "",
+                "comment": "",
+                "mark_as_paid": True,
+                "payment_method": CustomerOrder.PaymentMethod.CASH,
+            },
+            [(self.item, 1)],
+            actor=self.manager,
+        )
+        refunded_order = create_backoffice_order(
+            {
+                "customer_name": "Гость возврат",
+                "phone": "",
+                "comment": "",
+                "mark_as_paid": True,
+                "payment_method": CustomerOrder.PaymentMethod.CASH,
+            },
+            [(self.item, 1)],
+            actor=self.manager,
+        )
+        refunded_order.mark_as_refunded()
+
+        self.client.force_login(self.director)
+        response = self.client.get(reverse("backoffice_reports"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Protein Smoothie")
+        self.assertContains(response, "Контур оплат по способам")
+        self.assertContains(response, "Наличные продажи")
+        self.assertContains(response, "Срез по неделям")
+
+        summary = response.context["summary"]
+        self.assertEqual(summary["revenue_total"], Decimal("930.00"))
+        self.assertEqual(summary["cash_sales_total"], Decimal("310.00"))
+        self.assertEqual(summary["cashless_sales_total"], Decimal("620.00"))
+        self.assertEqual(summary["refunds_total"], Decimal("310.00"))
+        self.assertEqual(summary["cash_refunds_total"], Decimal("310.00"))
+        self.assertEqual(summary["net_cash_total"], Decimal("0.00"))
+        self.assertEqual(summary["refunded_orders_count"], 1)
+
+        payment_summary = {
+            row["payment_method"]: row
+            for row in response.context["payment_method_summary"]
+        }
+        self.assertEqual(payment_summary[CustomerOrder.PaymentMethod.CARD]["paid_total"], "620.00")
+        self.assertEqual(payment_summary[CustomerOrder.PaymentMethod.CASH]["net_total"], "0.00")
+        self.assertEqual(payment_summary[CustomerOrder.PaymentMethod.CASH]["refunded_total"], "310.00")
+
+        self.assertEqual(len(response.context["revenue_by_day"]), 1)
+        self.assertEqual(response.context["revenue_by_day"][0]["net_cash_total"], Decimal("0.00"))
+        self.assertEqual(len(response.context["revenue_by_week"]), 1)
+        self.assertEqual(response.context["revenue_by_week"][0]["cashless_sales_total"], Decimal("620.00"))
+
+    def test_reports_page_filters_by_source_and_payment_method(self):
+        create_backoffice_order(
+            {
+                "customer_name": "Гость карта",
+                "phone": "",
+                "comment": "",
+                "mark_as_paid": True,
+                "payment_method": CustomerOrder.PaymentMethod.CARD,
+            },
+            [(self.item, 1)],
+            actor=self.manager,
+        )
+        create_backoffice_order(
+            {
+                "customer_name": "Гость наличные",
+                "phone": "",
+                "comment": "",
+                "mark_as_paid": True,
+                "payment_method": CustomerOrder.PaymentMethod.CASH,
+            },
+            [(self.item, 1)],
+            actor=self.manager,
+        )
+        create_public_order(
+            {
+                "customer_name": "Гость сайта",
+                "phone": "",
+                "comment": "",
+            },
+            [(self.item, 1)],
+        )
+
+        self.client.force_login(self.director)
+        response = self.client.get(
+            reverse("backoffice_reports"),
+            {
+                "date_from": timezone.localdate().isoformat(),
+                "date_to": timezone.localdate().isoformat(),
+                "source": CustomerOrder.Source.WEBSITE,
+                "payment_method": CustomerOrder.PaymentMethod.ONLINE,
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Источник: Публичная страница")
+        self.assertContains(response, "Оплата: Онлайн")
+
+        summary = response.context["summary"]
+        self.assertEqual(summary["orders_count"], 1)
+        self.assertEqual(summary["paid_orders_count"], 1)
+        self.assertEqual(summary["revenue_total"], Decimal("310.00"))
+        self.assertEqual(summary["cash_sales_total"], Decimal("0.00"))
+        self.assertEqual(summary["cashless_sales_total"], Decimal("310.00"))
+
+        self.assertEqual(len(response.context["source_summary"]), 1)
+        self.assertEqual(
+            response.context["source_summary"][0]["source"],
+            CustomerOrder.Source.WEBSITE,
+        )
+        self.assertEqual(len(response.context["payment_method_summary"]), 1)
+        self.assertEqual(
+            response.context["payment_method_summary"][0]["payment_method"],
+            CustomerOrder.PaymentMethod.ONLINE,
+        )
+        self.assertEqual(len(response.context["top_menu_items"]), 1)
+        self.assertEqual(response.context["top_menu_items"][0]["orders_count"], 1)
+
+    def test_reports_page_presets_support_refunds_mode(self):
+        create_backoffice_order(
+            {
+                "customer_name": "Гость карта",
+                "phone": "",
+                "comment": "",
+                "mark_as_paid": True,
+                "payment_method": CustomerOrder.PaymentMethod.CARD,
+            },
+            [(self.item, 1)],
+            actor=self.manager,
+        )
+        refunded_order = create_backoffice_order(
+            {
+                "customer_name": "Гость возврат",
+                "phone": "",
+                "comment": "",
+                "mark_as_paid": True,
+                "payment_method": CustomerOrder.PaymentMethod.CASH,
+            },
+            [(self.item, 2)],
+            actor=self.manager,
+        )
+        refunded_order.mark_as_refunded()
+
+        self.client.force_login(self.director)
+        response = self.client.get(
+            reverse("backoffice_reports"),
+            {
+                "date_from": timezone.localdate().isoformat(),
+                "date_to": timezone.localdate().isoformat(),
+                "payment_scope": "refunded",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Касса backoffice")
+        self.assertContains(response, "Онлайн-витрина")
+        self.assertContains(response, "Все возвраты")
+        self.assertContains(response, "Контур: Только возвраты")
+
+        summary = response.context["summary"]
+        self.assertEqual(summary["orders_count"], 1)
+        self.assertEqual(summary["paid_orders_count"], 0)
+        self.assertEqual(summary["refunded_orders_count"], 1)
+        self.assertEqual(summary["revenue_total"], Decimal("0.00"))
+        self.assertEqual(summary["refunds_total"], Decimal("620.00"))
+        self.assertEqual(summary["cash_refunds_total"], Decimal("620.00"))
+        self.assertEqual(summary["net_cash_total"], Decimal("-620.00"))
+
+        active_presets = [preset["key"] for preset in response.context["report_presets"] if preset["is_active"]]
+        self.assertEqual(active_presets, ["refunds"])
+        self.assertEqual(len(response.context["payment_method_summary"]), 1)
+        self.assertEqual(
+            response.context["payment_method_summary"][0]["payment_method"],
+            CustomerOrder.PaymentMethod.CASH,
+        )
+
+    def test_reports_page_exports_csv_with_active_filters(self):
+        create_public_order(
+            {
+                "customer_name": "Гость сайта",
+                "phone": "",
+                "comment": "",
+            },
+            [(self.item, 1)],
+        )
+
+        self.client.force_login(self.director)
+        response = self.client.get(
+            reverse("backoffice_reports"),
+            {
+                "date_from": timezone.localdate().isoformat(),
+                "date_to": timezone.localdate().isoformat(),
+                "source": CustomerOrder.Source.WEBSITE,
+                "payment_method": CustomerOrder.PaymentMethod.ONLINE,
+                "export": "csv",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "text/csv; charset=utf-8")
+        self.assertIn("freshbalance-report", response["Content-Disposition"])
+
+        decoded = response.content.decode("utf-8-sig")
+        rows = list(csv.reader(io.StringIO(decoded)))
+        self.assertIn(["Сводка"], rows)
+        self.assertIn(["Фильтры", "Источник: Публичная страница, Оплата: Онлайн"], rows)
+        self.assertIn(["Способы оплаты"], rows)
+        self.assertIn(["Онлайн", "Нет", "1", "310.00", "0", "0.00", "310.00"], rows)
+
+    def test_reports_page_exports_xlsx_for_refunds_preset(self):
+        refunded_order = create_backoffice_order(
+            {
+                "customer_name": "Гость возврат",
+                "phone": "",
+                "comment": "",
+                "mark_as_paid": True,
+                "payment_method": CustomerOrder.PaymentMethod.CASH,
+            },
+            [(self.item, 2)],
+            actor=self.manager,
+        )
+        refunded_order.mark_as_refunded()
+
+        self.client.force_login(self.director)
+        response = self.client.get(
+            reverse("backoffice_reports"),
+            {
+                "date_from": timezone.localdate().isoformat(),
+                "date_to": timezone.localdate().isoformat(),
+                "payment_scope": "refunded",
+                "export": "xlsx",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response["Content-Type"],
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+        workbook = load_workbook(io.BytesIO(response.content))
+        self.assertEqual(workbook.sheetnames[0], "Сводка")
+        summary_sheet = workbook["Сводка"]
+        self.assertEqual(summary_sheet["A1"].value, "Сводка")
+        self.assertEqual(summary_sheet["A6"].value, "Заказы")
+        self.assertEqual(summary_sheet["B6"].value, 1)
+        self.assertEqual(summary_sheet["A9"].value, "Выручка")
+        self.assertEqual(summary_sheet["B9"].value, 0)
+        payment_sheet = workbook["Способы оплаты"]
+        self.assertEqual(payment_sheet["A4"].value, "Наличные")
+        self.assertEqual(payment_sheet["G4"].value, -620)
+
+    def test_backoffice_reports_live_endpoint_returns_fragments(self):
+        create_backoffice_order(
+            {
+                "customer_name": "Live отчет карта",
+                "phone": "",
+                "comment": "",
+                "mark_as_paid": True,
+                "payment_method": CustomerOrder.PaymentMethod.CARD,
+            },
+            [(self.item, 1)],
+            actor=self.manager,
+        )
+        refunded_order = create_backoffice_order(
+            {
+                "customer_name": "Live отчет возврат",
+                "phone": "",
+                "comment": "",
+                "mark_as_paid": True,
+                "payment_method": CustomerOrder.PaymentMethod.CASH,
+            },
+            [(self.item, 1)],
+            actor=self.manager,
+        )
+        refunded_order.mark_as_refunded()
+
+        self.client.force_login(self.director)
+        response = self.client.get(
+            reverse("backoffice_reports_live"),
+            {
+                "date_from": timezone.localdate().isoformat(),
+                "date_to": timezone.localdate().isoformat(),
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertTrue(payload["ok"])
+        self.assertIn("summary", payload["fragments"])
+        self.assertIn("menu_sources", payload["fragments"])
+        self.assertIn("payments_writeoffs", payload["fragments"])
+        self.assertIn("revenue_trends", payload["fragments"])
+        self.assertIn("ingredients_actions", payload["fragments"])
+        self.assertIn("Выручка", payload["fragments"]["summary"])
+        self.assertIn("Наличные продажи", payload["fragments"]["summary"])
+        self.assertIn("Топ позиций меню", payload["fragments"]["menu_sources"])
+        self.assertIn("Контур оплат по способам", payload["fragments"]["payments_writeoffs"])
+        self.assertIn("Срез по неделям", payload["fragments"]["revenue_trends"])
+        self.assertIn("Последние действия", payload["fragments"]["ingredients_actions"])
+
+    def test_backoffice_reports_websocket_receives_refresh_signal(self):
+        self.client.force_login(self.director)
+        communicator = WebsocketCommunicator(
+            application,
+            "/ws/backoffice/reports/",
+            headers=self._backoffice_ws_headers(),
+        )
+
+        async def scenario():
+            connected, _ = await communicator.connect()
+            self.assertTrue(connected)
+            initial_message = await communicator.receive_json_from(timeout=1)
+            self.assertEqual(initial_message["kind"], "backoffice-ready")
+            self.assertEqual(initial_message["channel"], "reports")
+
+            def trigger_refresh():
+                with self.captureOnCommitCallbacks(execute=True):
+                    ActionLog.objects.create(
+                        action_type=ActionLog.ActionType.ORDER_CREATED,
+                        description="Тестовый live refresh отчетов",
+                    )
+
+            await sync_to_async(trigger_refresh, thread_sensitive=True)()
+
+            refresh_message = await communicator.receive_json_from(timeout=1)
+            self.assertEqual(refresh_message["kind"], "backoffice-refresh")
+            self.assertEqual(refresh_message["channel"], "reports")
+            await communicator.disconnect()
+
+        async_to_sync(scenario)()
+
+    def test_backoffice_notifications_live_endpoint_returns_fragment(self):
+        self.banana.min_stock_level = Decimal("1200.00")
+        self.banana.save(update_fields=["min_stock_level"])
+        StockBatch.objects.create(
+            ingredient=self.banana,
+            quantity_received=Decimal("40.00"),
+            quantity_remaining=Decimal("40.00"),
+            expires_at=timezone.localdate() - timedelta(days=1),
+        )
+        ShiftClosure.objects.create(
+            shift_session=None,
+            opened_by=self.manager,
+            closed_by=self.director,
+            opened_by_name=self.manager.get_username(),
+            opened_by_role="Менеджер",
+            closed_by_name=self.director.get_username(),
+            closed_by_role="Директор",
+            started_at=timezone.now() - timedelta(hours=6),
+            closed_at=timezone.now() - timedelta(hours=1),
+            opening_cash_amount=Decimal("500.00"),
+            expected_cash_amount=Decimal("710.00"),
+            actual_cash_amount=Decimal("680.00"),
+            cash_variance_amount=Decimal("-30.00"),
+            orders_count=2,
+            paid_orders_count=2,
+            revenue_total=Decimal("620.00"),
+            average_check=Decimal("310.00"),
+            cash_sales_total=Decimal("310.00"),
+            cashless_sales_total=Decimal("310.00"),
+            cash_refunds_total=Decimal("0.00"),
+            cash_operations_total=Decimal("0.00"),
+        )
+
+        self.client.force_login(self.manager)
+        response = self.client.get(reverse("backoffice_notifications_live"))
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertTrue(payload["ok"])
+        self.assertIn("Системные уведомления", payload["fragment"])
+        self.assertIn("Есть просроченные партии", payload["fragment"])
+        self.assertIn("Минимальные остатки требуют пополнения", payload["fragment"])
+        self.assertIn("Последние закрытия смен требуют проверки", payload["fragment"])
+
+    def test_backoffice_alerts_websocket_receives_refresh_signal(self):
+        self.client.force_login(self.manager)
+        communicator = WebsocketCommunicator(
+            application,
+            "/ws/backoffice/alerts/",
+            headers=self._backoffice_ws_headers(),
+        )
+
+        async def scenario():
+            connected, _ = await communicator.connect()
+            self.assertTrue(connected)
+            initial_message = await communicator.receive_json_from(timeout=1)
+            self.assertEqual(initial_message["kind"], "backoffice-ready")
+            self.assertEqual(initial_message["channel"], "alerts")
+
+            def trigger_refresh():
+                with self.captureOnCommitCallbacks(execute=True):
+                    ActionLog.objects.create(
+                        action_type=ActionLog.ActionType.STOCK_RECEIPT,
+                        description="Тестовый live refresh уведомлений",
+                    )
+
+            await sync_to_async(trigger_refresh, thread_sensitive=True)()
+
+            refresh_message = await communicator.receive_json_from(timeout=1)
+            self.assertEqual(refresh_message["kind"], "backoffice-refresh")
+            self.assertEqual(refresh_message["channel"], "alerts")
+            await communicator.disconnect()
+
+        async_to_sync(scenario)()
