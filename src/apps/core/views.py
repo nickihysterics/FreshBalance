@@ -5512,3 +5512,468 @@ def backoffice_inventory_live(request):
             "updated_at": timezone.localtime().isoformat(),
         }
     )
+
+
+@role_required(*ORDER_DESK_ROLES)
+def backoffice_order_create(request):
+    categories, menu_items = _public_menu()
+    export_format = request.GET.get("export")
+    if request.method == "GET" and export_format in {"csv", "xlsx"}:
+        sections = _build_order_create_export_sections(categories, menu_items)
+        filename = _build_snapshot_export_filename("order-desk", export_format)
+        if export_format == "csv":
+            return _render_tabular_csv(filename, sections)
+        return _render_tabular_xlsx(filename, sections)
+
+    form = BackofficeOrderForm(request.POST or None)
+    _apply_selected_quantities(menu_items, request.POST if request.method == "POST" else None)
+
+    if request.method == "POST" and form.is_valid():
+        selected_items, errors = parse_order_selection(request.POST, menu_items)
+        if errors:
+            for error in errors:
+                form.add_error(None, error)
+        else:
+            order = create_backoffice_order(form.cleaned_data, selected_items, actor=request.user)
+            messages.success(
+                request,
+                f"Внутренний заказ {order.order_number} создан и передан в смену.",
+            )
+            return redirect(f"{reverse('backoffice_order_create')}?order={order.order_number}")
+
+    return render(
+        request,
+        "core/backoffice_order_create.html",
+        {
+            "project_name": settings.PROJECT_NAME,
+            "backoffice_nav": _backoffice_navigation(request.user, "orders"),
+            "categories": categories,
+            "form": form,
+            "export_csv_url": _build_export_url(request, "csv"),
+            "export_xlsx_url": _build_export_url(request, "xlsx"),
+            **_staff_ui_context(request),
+            **_build_backoffice_order_create_live_context(request, menu_items=menu_items),
+        },
+    )
+
+
+@role_required(*ORDER_DESK_ROLES)
+def backoffice_order_create_live(request):
+    if request.method != "GET":
+        return JsonResponse({"ok": False, "error": "method_not_allowed"}, status=405)
+
+    _categories, menu_items = _public_menu()
+    return JsonResponse(
+        {
+            "ok": True,
+            "fragments": _render_backoffice_order_create_live_payload(request, menu_items=menu_items),
+            "updated_at": timezone.localtime().isoformat(),
+        }
+    )
+
+
+@role_required(*(ORDER_DESK_ROLES | KITCHEN_ROLES))
+def backoffice_order_payment(request, order_id):
+    fallback_url = reverse("backoffice_order_create")
+    raw_next_url = request.POST.get("next", "").strip()
+    next_url = raw_next_url if raw_next_url.startswith("/") else fallback_url
+    if request.method != "POST":
+        return redirect(next_url)
+
+    order = get_object_or_404(
+        CustomerOrder.objects.select_related("created_by", "kitchen_actor"),
+        pk=order_id,
+    )
+    if order.source != CustomerOrder.Source.BACKOFFICE:
+        messages.error(request, "Оплату через backoffice можно фиксировать только для внутренних заказов.")
+        return redirect(next_url)
+
+    form = BackofficeOrderPaymentForm(request.POST)
+    if not form.is_valid():
+        error_message = next(iter(form.errors.values()))[0] if form.errors else "Не удалось обработать оплату."
+        messages.error(request, error_message)
+        return redirect(next_url)
+
+    try:
+        payment = process_order_payment(
+            order,
+            payment_method=form.cleaned_data["payment_method"],
+            amount=form.cleaned_data.get("amount"),
+            outcome=form.cleaned_data["outcome"],
+            actor=request.user,
+            external_reference=form.cleaned_data.get("external_reference", ""),
+            note=form.cleaned_data.get("note", ""),
+        )
+    except ValidationError as exc:
+        error_message = exc.messages[0] if exc.messages else "Не удалось обработать оплату."
+        messages.error(request, error_message)
+        return redirect(next_url)
+
+    if payment.is_successful:
+        order = _order_print_queryset().get(pk=order.pk)
+        _attach_order_payment_state(order)
+        messages.success(
+            request,
+            (
+                f"Оплата {payment.number} на {payment.amount} ₽ по заказу {order.order_number} проведена. "
+                f"Канал: {_payment_provider_label(payment.provider_code)}."
+            )
+            if order.remaining_payment_amount <= Decimal("0.00")
+            else (
+                f"Платеж {payment.number} на {payment.amount} ₽ принят. "
+                f"Внесено {order.net_paid_total} ₽, осталось {order.remaining_payment_amount} ₽."
+            ),
+        )
+    else:
+        messages.error(
+            request,
+            (
+                f"По заказу {order.order_number} зафиксирована попытка оплаты "
+                f"{payment.number} на {payment.amount} ₽: {payment.get_status_display().lower()}."
+            ),
+        )
+    return redirect(next_url)
+
+
+@role_required(*ORDER_DESK_ROLES)
+def backoffice_order_cancel(request, order_id):
+    fallback_url = reverse("backoffice_order_create")
+    raw_next_url = request.POST.get("next", "").strip()
+    next_url = raw_next_url if raw_next_url.startswith("/") else fallback_url
+    if request.method != "POST":
+        return redirect(next_url)
+
+    order = get_object_or_404(
+        CustomerOrder.objects.select_related("created_by", "kitchen_actor").prefetch_related("payments"),
+        pk=order_id,
+    )
+
+    try:
+        order, restored_movements, refund = cancel_order(order, actor=request.user)
+    except ValidationError as exc:
+        error_message = exc.messages[0] if exc.messages else "Не удалось отменить заказ."
+        messages.error(request, error_message)
+        return redirect(next_url)
+
+    restored_quantity = sum((movement.quantity for movement in restored_movements), Decimal("0.00")).quantize(
+        Decimal("0.01")
+    )
+    if refund is not None:
+        messages.success(
+            request,
+            (
+                f"Заказ {order.order_number} отменен, ингредиенты возвращены на склад "
+                f"({restored_quantity}) и оформлен возврат {refund.number}."
+            ),
+        )
+    else:
+        messages.success(
+            request,
+            (
+                f"Заказ {order.order_number} отменен, ингредиенты возвращены на склад "
+                f"({restored_quantity})."
+            ),
+    )
+    return redirect(next_url)
+
+
+@role_required(*ORDER_DESK_ROLES)
+def backoffice_order_item_cancel(request, item_id):
+    fallback_url = reverse("backoffice_order_create")
+    raw_next_url = request.POST.get("next", "").strip()
+    next_url = raw_next_url if raw_next_url.startswith("/") else fallback_url
+    if request.method != "POST":
+        return redirect(next_url)
+
+    order_item = get_object_or_404(
+        CustomerOrderItem.objects.select_related("order__created_by", "order__kitchen_actor"),
+        pk=item_id,
+    )
+    form = BackofficeOrderItemCancelForm(request.POST)
+    if not form.is_valid():
+        error_message = next(iter(form.errors.values()))[0] if form.errors else "Не удалось отменить позицию."
+        messages.error(request, error_message)
+        return redirect(next_url)
+
+    try:
+        order, item, restored_movements, refund = cancel_order_item(
+            order_item,
+            quantity=form.cleaned_data["quantity"],
+            actor=request.user,
+            note=form.cleaned_data.get("note", ""),
+        )
+    except ValidationError as exc:
+        error_message = exc.messages[0] if exc.messages else "Не удалось отменить позицию."
+        messages.error(request, error_message)
+        return redirect(next_url)
+
+    restored_quantity = sum((movement.quantity for movement in restored_movements), Decimal("0.00")).quantize(
+        Decimal("0.01")
+    )
+    if refund is not None:
+        messages.success(
+            request,
+            (
+                f"Позиция '{item.menu_item_name}' скорректирована: отменено {form.cleaned_data['quantity']} ед., "
+                f"на склад возвращено {restored_quantity}, возврат {refund.number} оформлен."
+            ),
+        )
+    else:
+        messages.success(
+            request,
+            (
+                f"Позиция '{item.menu_item_name}' скорректирована: отменено {form.cleaned_data['quantity']} ед., "
+                f"на склад возвращено {restored_quantity}."
+            ),
+        )
+    return redirect(next_url)
+
+
+@role_required(*ORDER_DESK_ROLES)
+def backoffice_order_refund(request, order_id):
+    fallback_url = reverse("backoffice_order_create")
+    raw_next_url = request.POST.get("next", "").strip()
+    next_url = raw_next_url if raw_next_url.startswith("/") else fallback_url
+    if request.method != "POST":
+        return redirect(next_url)
+
+    order = get_object_or_404(
+        CustomerOrder.objects.select_related("created_by", "kitchen_actor").prefetch_related("payments"),
+        pk=order_id,
+    )
+    if order.source != CustomerOrder.Source.BACKOFFICE:
+        messages.error(request, "Возврат через backoffice можно оформить только для внутренних заказов.")
+        return redirect(next_url)
+
+    form = BackofficeOrderRefundForm(request.POST)
+    if not form.is_valid():
+        error_message = next(iter(form.errors.values()))[0] if form.errors else "Не удалось оформить возврат."
+        messages.error(request, error_message)
+        return redirect(next_url)
+
+    try:
+        refund = refund_order(
+            order,
+            actor=request.user,
+            external_reference=form.cleaned_data.get("external_reference", ""),
+            note=form.cleaned_data.get("note", ""),
+        )
+    except ValidationError as exc:
+        error_message = exc.messages[0] if exc.messages else "Не удалось оформить возврат."
+        messages.error(request, error_message)
+        return redirect(next_url)
+
+    messages.success(
+        request,
+        (
+            f"Возврат {refund.number} по заказу {order.order_number} оформлен. "
+            f"Канал: {_payment_provider_label(refund.provider_code)}."
+        ),
+    )
+    return redirect(next_url)
+
+
+@role_required(*ORDER_DESK_ROLES)
+def backoffice_order_item_refund(request, item_id):
+    fallback_url = reverse("backoffice_order_create")
+    raw_next_url = request.POST.get("next", "").strip()
+    next_url = raw_next_url if raw_next_url.startswith("/") else fallback_url
+    if request.method != "POST":
+        return redirect(next_url)
+
+    order_item = get_object_or_404(
+        CustomerOrderItem.objects.select_related("order__created_by", "order__kitchen_actor"),
+        pk=item_id,
+    )
+    form = BackofficeOrderItemRefundForm(request.POST)
+    if not form.is_valid():
+        error_message = next(iter(form.errors.values()))[0] if form.errors else "Не удалось оформить возврат по позиции."
+        messages.error(request, error_message)
+        return redirect(next_url)
+
+    try:
+        order, item, refund = refund_order_item(
+            order_item,
+            quantity=form.cleaned_data["quantity"],
+            actor=request.user,
+            external_reference=form.cleaned_data.get("external_reference", ""),
+            note=form.cleaned_data.get("note", ""),
+        )
+    except ValidationError as exc:
+        error_message = exc.messages[0] if exc.messages else "Не удалось оформить возврат по позиции."
+        messages.error(request, error_message)
+        return redirect(next_url)
+
+    messages.success(
+        request,
+        (
+            f"По позиции '{item.menu_item_name}' оформлен возврат {refund.number} "
+            f"на {refund.amount} ₽."
+        ),
+    )
+    return redirect(next_url)
+
+
+@role_required(*(ORDER_DESK_ROLES | KITCHEN_ROLES))
+def backoffice_payment_receipt(request, payment_id):
+    payment = get_object_or_404(
+        OrderPayment.objects.select_related(
+            "order__created_by__employee_profile",
+            "order__kitchen_actor__employee_profile",
+            "processed_by__employee_profile",
+        ).prefetch_related("order__items__menu_item__category"),
+        pk=payment_id,
+    )
+    order = payment.order
+    _attach_order_payment_state(order)
+    payload = {
+        "provider_label": _payment_provider_label(payment.provider_code),
+        "is_refund": payment.is_refund,
+        "signed_amount": payment.signed_amount,
+        "created_by_display": _staff_display_name(order.created_by),
+        "kitchen_actor_display": _staff_display_name(order.kitchen_actor),
+        "items_count": order.items.count(),
+        "total_quantity": sum((item.quantity for item in order.items.all()), 0),
+        "successful_charges_total": order.successful_charges_total,
+        "successful_refunds_total": order.successful_refunds_total,
+        "net_paid_total": order.net_paid_total,
+        "remaining_payment_amount": order.remaining_payment_amount,
+        "has_split_payment": order.has_split_payment,
+        "can_view_order_print": user_has_any_role(request.user, ORDER_DESK_ROLES),
+    }
+    return render(
+        request,
+        "core/backoffice_payment_receipt.html",
+        {
+            "project_name": settings.PROJECT_NAME,
+            "payment": payment,
+            "order": order,
+            "payload": payload,
+            "kitchen_ticket_url": reverse("backoffice_kitchen_ticket", args=[order.pk]),
+            **_staff_ui_context(request),
+        },
+    )
+
+
+@role_required(*ORDER_DESK_ROLES)
+def backoffice_order_print(request, order_id):
+    order = get_object_or_404(_order_print_queryset(), pk=order_id)
+    payload = _build_order_print_payload(order)
+    return render(
+        request,
+        "core/backoffice_order_print.html",
+        {
+            "project_name": settings.PROJECT_NAME,
+            "order": order,
+            "payload": payload,
+            "kitchen_ticket_url": reverse("backoffice_kitchen_ticket", args=[order.pk]),
+            **_staff_ui_context(request),
+        },
+    )
+
+
+@role_required(*(ORDER_DESK_ROLES | KITCHEN_ROLES))
+def backoffice_kitchen_ticket(request, order_id):
+    order = get_object_or_404(_order_print_queryset(), pk=order_id)
+    payload = _build_order_print_payload(order)
+    return render(
+        request,
+        "core/backoffice_kitchen_ticket.html",
+        {
+            "project_name": settings.PROJECT_NAME,
+            "order": order,
+            "payload": payload,
+            "can_view_order_print": user_has_any_role(request.user, ORDER_DESK_ROLES),
+            **_staff_ui_context(request),
+        },
+    )
+
+
+@role_required(*KITCHEN_ROLES)
+def backoffice_kitchen(request):
+    _categories, menu_items = _public_menu()
+    kitchen_live_context = _build_backoffice_kitchen_live_context(menu_items=menu_items)
+    active_orders = kitchen_live_context["active_orders"]
+    completed_orders = kitchen_live_context["completed_orders"]
+    export_format = request.GET.get("export")
+    if request.method == "GET" and export_format in {"csv", "xlsx"}:
+        sections = _build_kitchen_export_sections(active_orders, completed_orders)
+        filename = _build_snapshot_export_filename("kitchen", export_format)
+        if export_format == "csv":
+            return _render_tabular_csv(filename, sections)
+        return _render_tabular_xlsx(filename, sections)
+
+    return render(
+        request,
+        "core/backoffice_kitchen.html",
+        {
+            "project_name": settings.PROJECT_NAME,
+            "backoffice_nav": _backoffice_navigation(request.user, "kitchen"),
+            "export_csv_url": _build_export_url(request, "csv"),
+            "export_xlsx_url": _build_export_url(request, "xlsx"),
+            **_staff_ui_context(request),
+            **kitchen_live_context,
+        },
+    )
+
+
+@role_required(*KITCHEN_ROLES)
+def backoffice_kitchen_live(request):
+    if request.method != "GET":
+        return JsonResponse({"ok": False, "error": "method_not_allowed"}, status=405)
+
+    _categories, menu_items = _public_menu()
+    return JsonResponse(
+        {
+            "ok": True,
+            "fragments": _render_backoffice_kitchen_live_payload(request, menu_items=menu_items),
+            "updated_at": timezone.localtime().isoformat(),
+        }
+    )
+
+
+@role_required(*KITCHEN_ROLES)
+def backoffice_order_status(request, order_id):
+    if request.method != "POST":
+        return redirect("backoffice_kitchen")
+
+    order = get_object_or_404(CustomerOrder, pk=order_id)
+    next_status = request.POST.get("status", "")
+
+    try:
+        transition_order_status(
+            order,
+            next_status,
+            actor=request.user,
+            payment_method=request.POST.get("payment_method") or None,
+        )
+    except ValidationError as exc:
+        error_message = exc.messages[0] if exc.messages else "Не удалось изменить статус заказа."
+        messages.error(request, error_message)
+    else:
+        messages.success(
+            request,
+            f"Заказ {order.order_number} переведен в статус '{order.get_status_display()}'.",
+        )
+
+    return redirect("backoffice_kitchen")
+
+
+def frontend_test(request):
+    return render(
+        request,
+        "core/frontend_test.html",
+        {
+            "project_name": settings.PROJECT_NAME,
+            "environment": settings.ENVIRONMENT,
+        },
+    )
+
+
+def health(request):
+    return JsonResponse(build_liveness_report())
+
+
+def ready(request):
+    payload = build_readiness_report()
+    return JsonResponse(payload, status=200 if payload["ok"] else 503)
