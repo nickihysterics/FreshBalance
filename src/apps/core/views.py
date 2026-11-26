@@ -541,3 +541,496 @@ def _delete_ingredient(ingredient, *, actor):
         target=None,
         metadata={"entity": "ingredient", "ingredient_id": ingredient_id, "name": ingredient_name},
     )
+
+
+def _dashboard_metrics(menu_items):
+    today = timezone.localdate()
+    return {
+        "ingredients_count": Ingredient.objects.count(),
+        "orders_count": CustomerOrder.objects.count(),
+        "available_items_count": sum(1 for item in menu_items if item.can_prepare()),
+        "stop_list_count": sum(1 for item in menu_items if item.is_on_stop_list),
+        "expiring_batches_count": StockBatch.objects.filter(
+            quantity_remaining__gt=0,
+            expires_at__gte=today,
+            expires_at__lte=today + timedelta(days=2),
+        ).count(),
+    }
+
+
+def _backoffice_navigation(user, active_key):
+    items = []
+    for section in get_backoffice_sections_for_user(user):
+        items.append(
+            {
+                "key": section["key"],
+                "label": section["label"],
+                "url": reverse(section["url_name"]),
+            }
+        )
+    for item in items:
+        item["is_active"] = item["key"] == active_key
+    return items
+
+
+def _staff_ui_context(request):
+    context = {
+        "current_role_label": get_role_label(request.user),
+    }
+    if request.user.is_authenticated:
+        context["staff_portal_url"] = get_default_backoffice_url(request.user)
+    else:
+        context["staff_portal_url"] = reverse("staff_login")
+    return context
+
+
+def _apply_selected_quantities(menu_items, payload=None, item_prefix="item_"):
+    payload = payload or {}
+    for item in menu_items:
+        item.selected_quantity = payload.get(f"{item_prefix}{item.pk}", "").strip()
+
+
+def _inventory_snapshot(limit=6):
+    today = timezone.localdate()
+    ingredients = list(Ingredient.objects.filter(is_active=True).prefetch_related("batches").order_by("name"))
+    low_stock_ingredients = sorted(
+        [ingredient for ingredient in ingredients if ingredient.is_below_min_stock],
+        key=lambda ingredient: (ingredient.available_quantity, ingredient.name),
+    )
+    expiring_batches = list(
+        StockBatch.objects.select_related("ingredient")
+        .filter(quantity_remaining__gt=0, expires_at__gte=today)
+        .order_by("expires_at", "ingredient__name")[:limit]
+    )
+    expired_batches = list(
+        StockBatch.objects.select_related("ingredient")
+        .filter(quantity_remaining__gt=0, expires_at__lt=today)
+        .order_by("expires_at", "ingredient__name")[:limit]
+    )
+    recent_receipts = list(
+        StockBatch.objects.select_related("ingredient").order_by("-received_at", "-id")[:limit]
+    )
+    recent_movements = list(
+        StockMovement.objects.select_related("ingredient", "batch", "created_by", "order").order_by(
+            "-created_at", "-id"
+        )[:limit]
+    )
+    return {
+        "ingredients": ingredients,
+        "low_stock_ingredients": low_stock_ingredients,
+        "expiring_batches": expiring_batches,
+        "expired_batches": expired_batches,
+        "recent_receipts": recent_receipts,
+        "recent_movements": recent_movements,
+    }
+
+
+def _recent_orders(limit=6):
+    payment_queryset = OrderPayment.objects.select_related("processed_by").order_by("-processed_at", "-id")
+    orders = list(
+        CustomerOrder.objects.select_related("created_by", "kitchen_actor")
+        .prefetch_related("items", Prefetch("payments", queryset=payment_queryset))
+        .order_by("-created_at")
+        .all()[:limit]
+    )
+    return _attach_orders_payment_state(orders)
+
+
+def _recent_action_logs(limit=6):
+    return list(ActionLog.objects.select_related("actor").order_by("-created_at", "-id")[:limit])
+
+
+def _recent_purchase_orders(limit=6):
+    orders = (
+        PurchaseOrder.objects.select_related("supplier", "created_by")
+        .prefetch_related("items__ingredient")
+        .order_by("status", "-created_at", "-id")
+    )
+    return list(orders[:limit])
+
+
+def _recent_stocktakes(limit=6):
+    sessions = (
+        StocktakeSession.objects.select_related("created_by")
+        .prefetch_related("lines__ingredient")
+        .order_by("-applied_at", "-id")
+    )
+    return list(sessions[:limit])
+
+
+def _recent_shift_closures(limit=6):
+    closures = (
+        ShiftClosure.objects.select_related("shift_session", "opened_by", "closed_by", "stocktake_session")
+        .order_by("-closed_at", "-id")
+    )
+    return list(closures[:limit])
+
+
+def _recent_shift_sessions(limit=6):
+    sessions = (
+        ShiftSession.objects.select_related("opened_by")
+        .prefetch_related("assigned_staff__employee_profile", "cash_operations")
+        .order_by("status", "-started_at", "-id")
+    )
+    return list(sessions[:limit])
+
+
+def _recent_cash_operations(limit=6, *, shift_session=None):
+    operations = (
+        ShiftCashOperation.objects.select_related("shift_session", "created_by")
+        .order_by("-created_at", "-id")
+    )
+    if shift_session is not None:
+        operations = operations.filter(shift_session=shift_session)
+    return list(operations[:limit])
+
+
+def _staff_queryset():
+    return (
+        get_user_model()
+        .objects.filter(employee_profile__is_active=True)
+        .select_related("employee_profile")
+        .order_by("employee_profile__role", "username")
+    )
+
+
+def _active_shift_sessions():
+    return (
+        ShiftSession.objects.filter(status=ShiftSession.Status.OPEN)
+        .select_related("opened_by")
+        .prefetch_related("assigned_staff__employee_profile", "cash_operations")
+        .order_by("started_at", "id")
+    )
+
+
+def _staff_display_name(user):
+    if user is None:
+        return ""
+    return user.get_full_name().strip() or user.get_username()
+
+
+def _format_decimal_for_json(value):
+    return str(Decimal(value).quantize(Decimal("0.01")))
+
+
+def _cash_operation_sign(operation_type):
+    return {
+        ShiftCashOperation.OperationType.CASH_IN: Decimal("1.00"),
+        ShiftCashOperation.OperationType.CASH_OUT: Decimal("-1.00"),
+        ShiftCashOperation.OperationType.EXPENSE: Decimal("-1.00"),
+    }.get(operation_type, Decimal("0.00"))
+
+
+def _parse_local_datetime_or_default(raw_value, default_value):
+    if not raw_value:
+        return default_value
+
+    parsed = parse_datetime(raw_value)
+    if parsed is None:
+        return default_value
+    if timezone.is_naive(parsed):
+        return timezone.make_aware(parsed, timezone.get_current_timezone())
+    return timezone.localtime(parsed)
+
+
+def _parse_decimal_or_none(raw_value):
+    if raw_value in (None, ""):
+        return None
+
+    try:
+        return Decimal(str(raw_value))
+    except Exception:
+        return None
+
+
+def _build_assigned_staff_summary(users):
+    summary = []
+    for user in users:
+        summary.append(
+            {
+                "user_id": user.pk,
+                "username": user.get_username(),
+                "name": _staff_display_name(user),
+                "role_label": get_role_label(user),
+            }
+        )
+    summary.sort(key=lambda row: (row["role_label"], row["name"], row["username"]))
+    return summary
+
+
+def _build_cash_operation_summary(operations):
+    summary_map = {}
+    incoming_total = Decimal("0.00")
+    outgoing_total = Decimal("0.00")
+    delta_total = Decimal("0.00")
+
+    for operation in operations:
+        sign = _cash_operation_sign(operation.operation_type)
+        signed_amount = (operation.amount * sign).quantize(Decimal("0.01"))
+        bucket = summary_map.setdefault(
+            operation.operation_type,
+            {
+                "operation_type": operation.operation_type,
+                "label": operation.get_operation_type_display(),
+                "operations_count": 0,
+                "incoming_total": Decimal("0.00"),
+                "outgoing_total": Decimal("0.00"),
+                "delta_total": Decimal("0.00"),
+            },
+        )
+        bucket["operations_count"] += 1
+        bucket["delta_total"] += signed_amount
+        delta_total += signed_amount
+        if signed_amount >= Decimal("0.00"):
+            bucket["incoming_total"] += signed_amount
+            incoming_total += signed_amount
+        else:
+            outgoing_amount = abs(signed_amount)
+            bucket["outgoing_total"] += outgoing_amount
+            outgoing_total += outgoing_amount
+
+    summary = list(summary_map.values())
+    for row in summary:
+        row["incoming_total"] = _format_decimal_for_json(row["incoming_total"])
+        row["outgoing_total"] = _format_decimal_for_json(row["outgoing_total"])
+        row["delta_total"] = _format_decimal_for_json(row["delta_total"])
+    summary.sort(key=lambda row: (row["label"],))
+    return {
+        "rows": summary,
+        "incoming_total": incoming_total.quantize(Decimal("0.01")),
+        "outgoing_total": outgoing_total.quantize(Decimal("0.01")),
+        "delta_total": delta_total.quantize(Decimal("0.01")),
+    }
+
+
+def _build_payment_method_summary(paid_orders, refunded_orders):
+    summary_map = {}
+
+    for order in paid_orders:
+        method = order.payment_method or ""
+        bucket = summary_map.setdefault(
+            method,
+            {
+                "payment_method": method,
+                "label": order.get_payment_method_display() or "Не указан",
+                "paid_orders_count": 0,
+                "paid_total": Decimal("0.00"),
+                "refunded_orders_count": 0,
+                "refunded_total": Decimal("0.00"),
+                "net_total": Decimal("0.00"),
+                "affects_cash": method == CustomerOrder.PaymentMethod.CASH,
+            },
+        )
+        bucket["paid_orders_count"] += 1
+        bucket["paid_total"] += order.total_amount
+        bucket["net_total"] += order.total_amount
+
+    for order in refunded_orders:
+        method = order.payment_method or ""
+        bucket = summary_map.setdefault(
+            method,
+            {
+                "payment_method": method,
+                "label": order.get_payment_method_display() or "Не указан",
+                "paid_orders_count": 0,
+                "paid_total": Decimal("0.00"),
+                "refunded_orders_count": 0,
+                "refunded_total": Decimal("0.00"),
+                "net_total": Decimal("0.00"),
+                "affects_cash": method == CustomerOrder.PaymentMethod.CASH,
+            },
+        )
+        bucket["refunded_orders_count"] += 1
+        bucket["refunded_total"] += order.total_amount
+        bucket["net_total"] -= order.total_amount
+
+    summary = list(summary_map.values())
+    for row in summary:
+        row["paid_total"] = _format_decimal_for_json(row["paid_total"])
+        row["refunded_total"] = _format_decimal_for_json(row["refunded_total"])
+        row["net_total"] = _format_decimal_for_json(row["net_total"])
+    summary.sort(key=lambda row: (not row["affects_cash"], row["label"]))
+    return summary
+
+
+def _build_payment_flow_summary(paid_orders, refunded_orders):
+    paid_orders = list(paid_orders)
+    refunded_orders = list(refunded_orders)
+
+    cash_sales_total = sum(
+        (
+            order.total_amount
+            for order in paid_orders
+            if order.payment_method == CustomerOrder.PaymentMethod.CASH
+        ),
+        Decimal("0.00"),
+    ).quantize(Decimal("0.01"))
+    cashless_sales_total = sum(
+        (
+            order.total_amount
+            for order in paid_orders
+            if order.payment_method
+            and order.payment_method != CustomerOrder.PaymentMethod.CASH
+        ),
+        Decimal("0.00"),
+    ).quantize(Decimal("0.01"))
+    refunds_total = sum((order.total_amount for order in refunded_orders), Decimal("0.00")).quantize(
+        Decimal("0.01")
+    )
+    cash_refunds_total = sum(
+        (
+            order.total_amount
+            for order in refunded_orders
+            if order.payment_method == CustomerOrder.PaymentMethod.CASH
+        ),
+        Decimal("0.00"),
+    ).quantize(Decimal("0.01"))
+    net_cash_total = (cash_sales_total - cash_refunds_total).quantize(Decimal("0.01"))
+
+    return {
+        "payment_method_summary": _build_payment_method_summary(paid_orders, refunded_orders),
+        "cash_sales_total": cash_sales_total,
+        "cashless_sales_total": cashless_sales_total,
+        "refunds_total": refunds_total,
+        "cash_refunds_total": cash_refunds_total,
+        "net_cash_total": net_cash_total,
+    }
+
+
+def _build_staff_order_summary(orders, *, user_attr, amount_attr):
+    summary_map = {}
+
+    for order in orders:
+        user = getattr(order, user_attr, None)
+        if user is None:
+            continue
+
+        bucket = summary_map.setdefault(
+            user.pk,
+            {
+                "user_id": user.pk,
+                "username": user.get_username(),
+                "name": _staff_display_name(user),
+                "role_label": get_role_label(user),
+                "orders_count": 0,
+                "paid_orders_count": 0,
+                amount_attr: Decimal("0.00"),
+            },
+        )
+        bucket["orders_count"] += 1
+        if order.payment_status == CustomerOrder.PaymentStatus.PAID:
+            bucket["paid_orders_count"] += 1
+        bucket[amount_attr] += order.total_amount
+
+    summary = list(summary_map.values())
+    for row in summary:
+        row[amount_attr] = _format_decimal_for_json(row[amount_attr])
+
+    summary.sort(
+        key=lambda row: (-row["orders_count"], -Decimal(row[amount_attr]), row["name"], row["username"])
+    )
+    return summary
+
+
+def _replenishment_quantity(ingredient):
+    shortage = ingredient.min_stock_level - ingredient.available_quantity
+    return max(shortage, Decimal("0.00")).quantize(Decimal("0.01"))
+
+
+def _resolve_procurement_supplier(request):
+    raw_supplier_id = request.GET.get("supplier")
+    if request.method == "POST":
+        raw_supplier_id = request.POST.get("supplier_filter", raw_supplier_id)
+
+    if not raw_supplier_id:
+        return None
+
+    try:
+        supplier_id = int(raw_supplier_id)
+    except (TypeError, ValueError):
+        return None
+
+    return Supplier.objects.filter(pk=supplier_id, is_active=True).first()
+
+
+def _build_procurement_supplier_snapshots(ingredients):
+    today = timezone.localdate()
+    suppliers = list(
+        Supplier.objects.filter(is_active=True)
+        .annotate(
+            pending_orders_count=Count(
+                "purchase_orders",
+                filter=Q(purchase_orders__status=PurchaseOrder.Status.PENDING),
+                distinct=True,
+            ),
+            received_orders_count=Count(
+                "purchase_orders",
+                filter=Q(purchase_orders__status=PurchaseOrder.Status.RECEIVED),
+                distinct=True,
+            ),
+            overdue_orders_count=Count(
+                "purchase_orders",
+                filter=Q(
+                    purchase_orders__status=PurchaseOrder.Status.PENDING,
+                    purchase_orders__expected_for__lt=today,
+                ),
+                distinct=True,
+            ),
+        )
+        .order_by("name")
+    )
+
+    snapshots_by_supplier_id = {
+        supplier.pk: {
+            "supplier": supplier,
+            "assigned_ingredients_count": 0,
+            "low_stock_ingredients_count": 0,
+            "replenishment_lines": [],
+            "pending_orders_count": supplier.pending_orders_count,
+            "received_orders_count": supplier.received_orders_count,
+            "overdue_orders_count": supplier.overdue_orders_count,
+        }
+        for supplier in suppliers
+    }
+    unassigned_low_stock_ingredients = []
+
+    for ingredient in ingredients:
+        recommended_quantity = _replenishment_quantity(ingredient)
+        if ingredient.preferred_supplier_id and ingredient.preferred_supplier_id in snapshots_by_supplier_id:
+            snapshot = snapshots_by_supplier_id[ingredient.preferred_supplier_id]
+            snapshot["assigned_ingredients_count"] += 1
+            if recommended_quantity > Decimal("0.00"):
+                snapshot["low_stock_ingredients_count"] += 1
+                snapshot["replenishment_lines"].append(
+                    {
+                        "ingredient": ingredient,
+                        "recommended_quantity": recommended_quantity,
+                    }
+                )
+        elif recommended_quantity > Decimal("0.00"):
+            unassigned_low_stock_ingredients.append(
+                {
+                    "ingredient": ingredient,
+                    "recommended_quantity": recommended_quantity,
+                }
+            )
+
+    snapshots = list(snapshots_by_supplier_id.values())
+    for snapshot in snapshots:
+        snapshot["replenishment_lines"].sort(
+            key=lambda row: (-row["recommended_quantity"], row["ingredient"].name)
+        )
+        snapshot["priority_lines"] = snapshot["replenishment_lines"][:3]
+        snapshot["needs_attention"] = bool(snapshot["replenishment_lines"])
+
+    snapshots.sort(
+        key=lambda snapshot: (
+            -snapshot["low_stock_ingredients_count"],
+            -snapshot["pending_orders_count"],
+            snapshot["supplier"].name,
+        )
+    )
+    unassigned_low_stock_ingredients.sort(
+        key=lambda row: (-row["recommended_quantity"], row["ingredient"].name)
+    )
+    return snapshots, unassigned_low_stock_ingredients
