@@ -2329,3 +2329,664 @@ def _build_menu_export_sections(categories, menu_items, ingredients):
             ],
         },
     ]
+
+
+def _build_inventory_export_sections(ingredients, stop_list_items):
+    low_stock_ingredients = [ingredient for ingredient in ingredients if ingredient.is_active and ingredient.is_below_min_stock]
+    batches = list(
+        StockBatch.objects.select_related("ingredient")
+        .order_by("ingredient__name", "expires_at", "received_at", "id")
+    )
+    movements = list(
+        StockMovement.objects.select_related("ingredient", "batch", "created_by", "order")
+        .order_by("-created_at", "-id")[:250]
+    )
+
+    return [
+        {
+            "title": "Остатки",
+            "headers": [
+                "Ингредиент",
+                "Активен",
+                "Единица",
+                "Доступно",
+                "Просрочено",
+                "Минимум",
+                "Ниже минимума",
+                "Рекомендуемое пополнение",
+                "Поставщик",
+            ],
+            "rows": [
+                [
+                    ingredient.name,
+                    _yes_no(ingredient.is_active),
+                    ingredient.get_unit_display(),
+                    ingredient.available_quantity,
+                    ingredient.expired_quantity,
+                    ingredient.min_stock_level,
+                    _yes_no(ingredient.is_below_min_stock if ingredient.is_active else False),
+                    _replenishment_quantity(ingredient) if ingredient.is_active else Decimal("0.00"),
+                    ingredient.preferred_supplier.name if ingredient.preferred_supplier else "",
+                ]
+                for ingredient in ingredients
+            ],
+        },
+        {
+            "title": "Дефицит",
+            "headers": [
+                "Ингредиент",
+                "Доступно",
+                "Минимум",
+                "Рекомендуемое пополнение",
+                "Единица",
+            ],
+            "rows": [
+                [
+                    ingredient.name,
+                    ingredient.available_quantity,
+                    ingredient.min_stock_level,
+                    _replenishment_quantity(ingredient),
+                    ingredient.get_unit_display(),
+                ]
+                for ingredient in low_stock_ingredients
+            ],
+        },
+        {
+            "title": "Партии",
+            "headers": [
+                "Ингредиент",
+                "Код партии",
+                "Поставщик",
+                "Приход",
+                "Остаток",
+                "Годен до",
+                "Просрочена",
+                "Комментарий",
+            ],
+            "rows": [
+                [
+                    batch.ingredient.name,
+                    batch.batch_code,
+                    batch.supplier,
+                    batch.quantity_received,
+                    batch.quantity_remaining,
+                    batch.expires_at.isoformat(),
+                    _yes_no(batch.is_expired),
+                    batch.notes,
+                ]
+                for batch in batches
+            ],
+        },
+        {
+            "title": "Стоп-лист",
+            "headers": ["Категория", "Позиция", "Причины"],
+            "rows": [
+                [item.category.name, item.name, " | ".join(item.stop_list_reason_labels)]
+                for item in stop_list_items
+            ],
+        },
+        {
+            "title": "Движения",
+            "headers": [
+                "Дата",
+                "Тип движения",
+                "Ингредиент",
+                "Количество",
+                "Единица",
+                "Партия",
+                "Заказ",
+                "Сотрудник",
+                "Комментарий",
+            ],
+            "rows": [
+                [
+                    timezone.localtime(movement.created_at).strftime("%Y-%m-%d %H:%M"),
+                    movement.get_movement_type_display(),
+                    movement.ingredient.name,
+                    movement.quantity,
+                    movement.ingredient.get_unit_display(),
+                    movement.batch.batch_code if movement.batch else "",
+                    movement.order.order_number if movement.order else "",
+                    movement.created_by.get_username() if movement.created_by else "",
+                    movement.note,
+                ]
+                for movement in movements
+            ],
+        },
+    ]
+
+
+def _build_procurement_export_sections(ingredients, selected_supplier, supplier_snapshots, unassigned_low_stock_ingredients):
+    scoped_ingredients = list(ingredients)
+    scoped_supplier_snapshots = list(supplier_snapshots)
+    scoped_unassigned_rows = list(unassigned_low_stock_ingredients)
+    if selected_supplier is not None:
+        scoped_ingredients = [
+            ingredient for ingredient in ingredients if ingredient.preferred_supplier_id == selected_supplier.pk
+        ]
+        scoped_supplier_snapshots = [
+            snapshot
+            for snapshot in supplier_snapshots
+            if snapshot["supplier"].pk == selected_supplier.pk
+        ]
+        scoped_unassigned_rows = []
+
+    low_stock_rows = [
+        {
+            "ingredient": ingredient,
+            "recommended_quantity": _replenishment_quantity(ingredient),
+        }
+        for ingredient in scoped_ingredients
+        if ingredient.is_active and ingredient.is_below_min_stock
+    ]
+
+    purchase_orders = PurchaseOrder.objects.select_related("supplier", "created_by").prefetch_related(
+        "items__ingredient"
+    )
+    if selected_supplier is not None:
+        purchase_orders = purchase_orders.filter(supplier=selected_supplier)
+    purchase_orders = list(purchase_orders.order_by("status", "-created_at", "-id"))
+
+    purchase_order_item_rows = []
+    for purchase_order in purchase_orders:
+        for item in purchase_order.items.all():
+            purchase_order_item_rows.append(
+                [
+                    purchase_order.number,
+                    purchase_order.supplier.name,
+                    purchase_order.get_status_display(),
+                    item.ingredient.name,
+                    item.quantity,
+                    item.ingredient.get_unit_display(),
+                    purchase_order.expected_for.isoformat() if purchase_order.expected_for else "",
+                    _format_local_datetime(purchase_order.received_at),
+                ]
+            )
+
+    return [
+        {
+            "title": "Сводка",
+            "headers": ["Показатель", "Значение"],
+            "rows": [
+                [
+                    "Фильтр поставщика",
+                    selected_supplier.name if selected_supplier is not None else "Все поставщики",
+                ],
+                ["Ингредиентов в контуре", len(scoped_ingredients)],
+                ["Поставщиков в контуре", len(scoped_supplier_snapshots)],
+                ["Нужно пополнить", len(low_stock_rows)],
+                ["Без поставщика", len(scoped_unassigned_rows)],
+                ["Заказов всего", len(purchase_orders)],
+                [
+                    "Ожидают поставки",
+                    sum(1 for order in purchase_orders if order.status == PurchaseOrder.Status.PENDING),
+                ],
+                [
+                    "Принято на склад",
+                    sum(1 for order in purchase_orders if order.status == PurchaseOrder.Status.RECEIVED),
+                ],
+            ],
+        },
+        {
+            "title": "Поставщики",
+            "headers": [
+                "Поставщик",
+                "Срок поставки, дней",
+                "Ингредиентов",
+                "Нужно пополнить",
+                "Ожидают поставки",
+                "Принято",
+                "Просрочено",
+                "Нужно внимание",
+            ],
+            "rows": [
+                [
+                    snapshot["supplier"].name,
+                    snapshot["supplier"].lead_time_days,
+                    snapshot["assigned_ingredients_count"],
+                    snapshot["low_stock_ingredients_count"],
+                    snapshot["pending_orders_count"],
+                    snapshot["received_orders_count"],
+                    snapshot["overdue_orders_count"],
+                    _yes_no(snapshot["needs_attention"]),
+                ]
+                for snapshot in scoped_supplier_snapshots
+            ],
+        },
+        {
+            "title": "Пополнение",
+            "headers": [
+                "Ингредиент",
+                "Доступно",
+                "Минимум",
+                "Рекомендуется заказать",
+                "Единица",
+                "Поставщик",
+            ],
+            "rows": [
+                [
+                    row["ingredient"].name,
+                    row["ingredient"].available_quantity,
+                    row["ingredient"].min_stock_level,
+                    row["recommended_quantity"],
+                    row["ingredient"].get_unit_display(),
+                    row["ingredient"].preferred_supplier.name if row["ingredient"].preferred_supplier else "",
+                ]
+                for row in low_stock_rows
+            ],
+        },
+        {
+            "title": "Без поставщика",
+            "headers": ["Ингредиент", "Доступно", "Минимум", "Рекомендуется заказать", "Единица"],
+            "rows": [
+                [
+                    row["ingredient"].name,
+                    row["ingredient"].available_quantity,
+                    row["ingredient"].min_stock_level,
+                    row["recommended_quantity"],
+                    row["ingredient"].get_unit_display(),
+                ]
+                for row in scoped_unassigned_rows
+            ],
+        },
+        {
+            "title": "Заказы",
+            "headers": [
+                "Номер",
+                "Поставщик",
+                "Статус",
+                "Создан",
+                "Ожидается",
+                "Принят",
+                "Позиций",
+                "Объем",
+                "Создал",
+                "Комментарий",
+            ],
+            "rows": [
+                [
+                    order.number,
+                    order.supplier.name,
+                    order.get_status_display(),
+                    _format_local_datetime(order.created_at),
+                    order.expected_for.isoformat() if order.expected_for else "",
+                    _format_local_datetime(order.received_at),
+                    order.positions_count,
+                    order.total_quantity,
+                    order.created_by.get_username() if order.created_by else "",
+                    order.comment,
+                ]
+                for order in purchase_orders
+            ],
+        },
+        {
+            "title": "Строки заказа",
+            "headers": [
+                "Заказ",
+                "Поставщик",
+                "Статус",
+                "Ингредиент",
+                "Количество",
+                "Единица",
+                "Ожидается",
+                "Принят",
+            ],
+            "rows": purchase_order_item_rows,
+        },
+    ]
+
+
+def _build_shift_open_export_sections(active_shifts, active_shift_summary):
+    shift_sessions = list(
+        ShiftSession.objects.select_related("opened_by")
+        .prefetch_related("assigned_staff__employee_profile", "cash_operations")
+        .order_by("status", "-started_at", "-id")
+    )
+    cash_operations = list(
+        ShiftCashOperation.objects.select_related("shift_session", "created_by").order_by("-created_at", "-id")
+    )
+
+    def assigned_staff_names(shift_session):
+        if shift_session.assigned_staff_summary:
+            return ", ".join(item["name"] for item in shift_session.assigned_staff_summary)
+        return ", ".join(_staff_display_name(user) for user in shift_session.assigned_staff.all())
+
+    return [
+        {
+            "title": "Сводка",
+            "headers": ["Показатель", "Значение"],
+            "rows": [
+                ["Активных смен", active_shift_summary["active_count"]],
+                ["Сотрудников в активных сменах", active_shift_summary["team_members_count"]],
+                ["Старт кассы", active_shift_summary["opening_cash_total"]],
+                ["Кассовые операции", active_shift_summary["cash_operations_total"]],
+                ["Первый старт", _format_local_datetime(active_shift_summary["started_at"])],
+            ],
+        },
+        {
+            "title": "Активные смены",
+            "headers": [
+                "Номер",
+                "Статус",
+                "Начало",
+                "Старт кассы",
+                "Сотрудников",
+                "Открыл",
+                "Состав смены",
+                "Комментарий",
+            ],
+            "rows": [
+                [
+                    shift.number,
+                    shift.get_status_display(),
+                    _format_local_datetime(shift.started_at),
+                    shift.opening_cash_amount,
+                    shift.assigned_staff.count(),
+                    shift.opened_by_name,
+                    assigned_staff_names(shift),
+                    shift.comment,
+                ]
+                for shift in active_shifts
+            ],
+        },
+        {
+            "title": "История смен",
+            "headers": [
+                "Номер",
+                "Статус",
+                "Начало",
+                "Закрыта",
+                "Старт кассы",
+                "Сотрудников",
+                "Открыл",
+                "Состав смены",
+                "Комментарий",
+            ],
+            "rows": [
+                [
+                    shift.number,
+                    shift.get_status_display(),
+                    _format_local_datetime(shift.started_at),
+                    _format_local_datetime(shift.closed_at),
+                    shift.opening_cash_amount,
+                    shift.assigned_staff.count(),
+                    shift.opened_by_name,
+                    assigned_staff_names(shift),
+                    shift.comment,
+                ]
+                for shift in shift_sessions
+            ],
+        },
+        {
+            "title": "Кассовые операции",
+            "headers": [
+                "Дата",
+                "Смена",
+                "Тип операции",
+                "Сумма",
+                "Delta",
+                "Сотрудник",
+                "Комментарий",
+            ],
+            "rows": [
+                [
+                    _format_local_datetime(operation.created_at),
+                    operation.shift_session.number,
+                    operation.get_operation_type_display(),
+                    operation.amount,
+                    (
+                        operation.amount * _cash_operation_sign(operation.operation_type)
+                    ).quantize(Decimal("0.01")),
+                    operation.created_by.get_username() if operation.created_by else "",
+                    operation.note,
+                ]
+                for operation in cash_operations
+            ],
+        },
+    ]
+
+
+def _build_shift_close_export_sections(
+    active_shift_sessions,
+    selected_shift,
+    preview_started_at,
+    preview_closed_at,
+    selected_stocktake,
+    preview_snapshot,
+):
+    closures = list(
+        ShiftClosure.objects.select_related("shift_session", "opened_by", "closed_by", "stocktake_session").order_by(
+            "-closed_at",
+            "-id",
+        )
+    )
+    sections = [
+        {
+            "title": "Сводка",
+            "headers": ["Показатель", "Значение"],
+            "rows": [
+                ["Открытых смен", len(active_shift_sessions)],
+                ["Закрытий смен", len(closures)],
+                ["Выбранная смена", selected_shift.number if selected_shift is not None else ""],
+                [
+                    "Preview периода",
+                    (
+                        f"{_format_local_datetime(preview_started_at)} - {_format_local_datetime(preview_closed_at)}"
+                        if preview_started_at and preview_closed_at
+                        else ""
+                    ),
+                ],
+                [
+                    "Итоговая инвентаризация",
+                    selected_stocktake.number if selected_stocktake is not None else "",
+                ],
+            ],
+        },
+        {
+            "title": "Открытые смены",
+            "headers": [
+                "Номер",
+                "Начало",
+                "Старт кассы",
+                "Открыл",
+                "Сотрудников",
+                "Комментарий",
+            ],
+            "rows": [
+                [
+                    shift.number,
+                    _format_local_datetime(shift.started_at),
+                    shift.opening_cash_amount,
+                    shift.opened_by_name,
+                    shift.assigned_staff.count(),
+                    shift.comment,
+                ]
+                for shift in active_shift_sessions
+            ],
+        },
+    ]
+
+    if preview_snapshot is not None:
+        summary = preview_snapshot["summary"]
+        preview_top_item = preview_snapshot["top_menu_items"][0] if preview_snapshot["top_menu_items"] else None
+        preview_staff_rows = [
+            ["Состав смены", item["name"], item["role_label"], "", "", ""]
+            for item in preview_snapshot["assigned_staff_summary"]
+        ]
+        preview_staff_rows.extend(
+            [
+                [
+                    "Стойка",
+                    item["name"],
+                    item["role_label"],
+                    item["orders_count"],
+                    item["paid_orders_count"],
+                    item["revenue_total"],
+                ]
+                for item in preview_snapshot["desk_staff_summary"]
+            ]
+        )
+        preview_staff_rows.extend(
+            [
+                [
+                    "Кухня",
+                    item["name"],
+                    item["role_label"],
+                    item["orders_count"],
+                    item["paid_orders_count"],
+                    item["handled_total"],
+                ]
+                for item in preview_snapshot["kitchen_staff_summary"]
+            ]
+        )
+        sections.extend(
+            [
+                {
+                    "title": "Preview",
+                    "headers": ["Показатель", "Значение"],
+                    "rows": [
+                        ["Смена", selected_shift.number if selected_shift is not None else ""],
+                        [
+                            "Период",
+                            (
+                                f"{_format_local_datetime(preview_started_at)} - {_format_local_datetime(preview_closed_at)}"
+                                if preview_started_at and preview_closed_at
+                                else ""
+                            ),
+                        ],
+                        [
+                            "Инвентаризация",
+                            selected_stocktake.number if selected_stocktake is not None else "",
+                        ],
+                        ["Заказы", summary["orders_count"]],
+                        ["Оплаченные", summary["paid_orders_count"]],
+                        ["Не оплаченные", summary["pending_payment_orders_count"]],
+                        ["Возвраты", summary["refunded_orders_count"]],
+                        ["Выручка", summary["revenue_total"]],
+                        ["Средний чек", summary["average_check"]],
+                        ["Наличные продажи", summary["cash_sales_total"]],
+                        ["Безналичные продажи", summary["cashless_sales_total"]],
+                        ["Операции кассы", summary["cash_operations_total"]],
+                        ["Расчетная касса", summary["expected_cash_amount"]],
+                        ["Фактическая касса", summary["actual_cash_amount"]],
+                        ["Расхождение кассы", summary["cash_variance_amount"]],
+                        ["Списаний", summary["writeoff_events_count"]],
+                        ["Строк с расхождениями", summary["stocktake_discrepancy_lines_count"]],
+                        [
+                            "Топ-позиция",
+                            preview_top_item["menu_item_name"] if preview_top_item is not None else "",
+                        ],
+                    ],
+                },
+                {
+                    "title": "Preview оплаты",
+                    "headers": [
+                        "Способ",
+                        "Влияет на кассу",
+                        "Оплачено заказов",
+                        "Оплачено",
+                        "Возвратов",
+                        "Возвращено",
+                        "Итого",
+                    ],
+                    "rows": [
+                        [
+                            item["label"],
+                            _yes_no(item["affects_cash"]),
+                            item["paid_orders_count"],
+                            item["paid_total"],
+                            item["refunded_orders_count"],
+                            item["refunded_total"],
+                            item["net_total"],
+                        ]
+                        for item in preview_snapshot["payment_method_summary"]
+                    ],
+                },
+                {
+                    "title": "Preview касса",
+                    "headers": [
+                        "Операция",
+                        "Количество",
+                        "Вход",
+                        "Выход",
+                        "Delta",
+                    ],
+                    "rows": [
+                        [
+                            item["label"],
+                            item["operations_count"],
+                            item["incoming_total"],
+                            item["outgoing_total"],
+                            item["delta_total"],
+                        ]
+                        for item in preview_snapshot["cash_operation_summary"]
+                    ],
+                },
+                {
+                    "title": "Preview меню",
+                    "headers": ["Позиция", "Количество", "Выручка"],
+                    "rows": [
+                        [
+                            item["menu_item_name"],
+                            item["total_quantity"],
+                            item["total_revenue"],
+                        ]
+                        for item in preview_snapshot["top_menu_items"]
+                    ],
+                },
+                {
+                    "title": "Preview персонал",
+                    "headers": [
+                        "Контур",
+                        "Сотрудник",
+                        "Роль",
+                        "Заказов",
+                        "Оплачено",
+                        "Сумма",
+                    ],
+                    "rows": preview_staff_rows,
+                },
+            ]
+        )
+
+    sections.append(
+        {
+            "title": "Закрытия",
+            "headers": [
+                "Номер",
+                "Смена",
+                "Начало",
+                "Закрыта",
+                "Открыл",
+                "Закрыл",
+                "Заказов",
+                "Оплачено",
+                "Выручка",
+                "Наличные",
+                "Факт кассы",
+                "Расхождение",
+                "Инвентаризация",
+                "Топ-позиция",
+            ],
+            "rows": [
+                [
+                    closure.number,
+                    closure.shift_session.number if closure.shift_session else "",
+                    _format_local_datetime(closure.started_at),
+                    _format_local_datetime(closure.closed_at),
+                    closure.opened_by_name,
+                    closure.closed_by_name,
+                    closure.orders_count,
+                    closure.paid_orders_count,
+                    closure.revenue_total,
+                    closure.cash_sales_total,
+                    closure.actual_cash_amount,
+                    closure.cash_variance_amount,
+                    closure.stocktake_session.number if closure.stocktake_session else "",
+                    closure.top_menu_item_name,
+                ]
+                for closure in closures
+            ],
+        }
+    )
+    return sections
