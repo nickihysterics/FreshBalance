@@ -3593,3 +3593,630 @@ def _build_backoffice_reports_live_context(request, *, menu_items=None):
         **report_data,
         **_dashboard_metrics(menu_items),
     }
+
+
+def _build_backoffice_shift_open_live_context(request, *, menu_items=None):
+    if menu_items is None:
+        _categories, menu_items = _public_menu()
+
+    active_shifts = list(_active_shift_sessions())
+    shift_number = request.GET.get("shift", "").strip()
+    success_shift = None
+    if shift_number:
+        success_shift = (
+            ShiftSession.objects.select_related("opened_by")
+            .prefetch_related("assigned_staff__employee_profile")
+            .filter(number=shift_number)
+            .first()
+        )
+
+    return {
+        "active_shift_sessions": active_shifts,
+        "active_shift_summary": _build_shift_open_summary(active_shifts),
+        "success_shift": success_shift,
+        "recent_shift_sessions": _recent_shift_sessions(limit=8),
+        "recent_cash_operations": _recent_cash_operations(limit=8),
+        "recent_action_logs": _recent_action_logs(limit=8),
+        "backoffice_live_url": _build_live_url("backoffice_shift_open_live", {"shift": shift_number}),
+        "backoffice_live_ws_path": "/ws/backoffice/shifts/",
+        **_dashboard_metrics(menu_items),
+    }
+
+
+def _resolve_shift_close_state(request, *, data=None):
+    active_shift_queryset = _active_shift_sessions()
+    selected_shift = None
+    if active_shift_queryset.exists():
+        raw_shift_id = data.get("shift_session") if data else None
+        selected_shift = (
+            active_shift_queryset.filter(pk=raw_shift_id).first() if raw_shift_id else active_shift_queryset.first()
+        )
+
+    preview_closed_at = (
+        _parse_local_datetime_or_default(
+            data.get("closed_at") if data else None,
+            timezone.localtime().replace(second=0, microsecond=0),
+        )
+        if selected_shift is not None
+        else None
+    )
+    stocktake_queryset = _available_shift_close_stocktakes(selected_shift, preview_closed_at)
+    form = ShiftCloseForm(
+        data or None,
+        shift_queryset=active_shift_queryset,
+        stocktake_queryset=stocktake_queryset,
+    )
+
+    preview_started_at = selected_shift.started_at if selected_shift is not None else None
+    if selected_shift is not None and form.is_valid():
+        selected_shift = form.cleaned_data["shift_session"]
+        preview_started_at = form.cleaned_data["started_at"]
+        preview_closed_at = form.cleaned_data["closed_at"]
+        selected_stocktake = form.cleaned_data["stocktake_session"]
+        actual_cash_amount = form.cleaned_data["actual_cash_amount"]
+    else:
+        raw_stocktake_id = data.get("stocktake_session") if data else None
+        selected_stocktake = (
+            stocktake_queryset.filter(pk=raw_stocktake_id).first() if raw_stocktake_id else stocktake_queryset.first()
+        )
+        actual_cash_amount = _parse_decimal_or_none(data.get("actual_cash_amount")) if data else None
+
+    preview_snapshot = (
+        _build_shift_close_snapshot(
+            selected_shift,
+            preview_closed_at,
+            stocktake_session=selected_stocktake,
+            actual_cash_amount=actual_cash_amount,
+        )
+        if selected_shift is not None and preview_closed_at is not None
+        else None
+    )
+    return {
+        "form": form,
+        "active_shift_sessions": list(active_shift_queryset),
+        "selected_shift": selected_shift,
+        "preview_started_at": preview_started_at,
+        "preview_closed_at": preview_closed_at,
+        "selected_stocktake": selected_stocktake,
+        "preview_snapshot": preview_snapshot,
+        "recent_shift_closures": _recent_shift_closures(limit=8),
+        "recent_cash_operations": (
+            _recent_cash_operations(limit=8, shift_session=selected_shift) if selected_shift is not None else []
+        ),
+    }
+
+
+def _build_backoffice_shift_close_live_context(request, *, menu_items=None):
+    if menu_items is None:
+        _categories, menu_items = _public_menu()
+
+    live_query = request.GET.copy()
+    live_query.pop("export", None)
+    live_context = _resolve_shift_close_state(request, data=request.GET or None)
+    success_closure = None
+    closure_number = request.GET.get("closure")
+    if closure_number:
+        success_closure = (
+            ShiftClosure.objects.select_related(
+                "shift_session",
+                "opened_by",
+                "closed_by",
+                "stocktake_session",
+            )
+            .filter(number=closure_number)
+            .first()
+        )
+
+    return {
+        **live_context,
+        "success_closure": success_closure,
+        "backoffice_live_url": _build_live_url("backoffice_shift_close_live", live_query),
+        "backoffice_live_ws_path": "/ws/backoffice/shifts/",
+        **_dashboard_metrics(menu_items),
+    }
+
+
+def _render_backoffice_overview_live_payload(request, *, menu_items=None):
+    context = {
+        "project_name": settings.PROJECT_NAME,
+        **_build_backoffice_overview_live_context(request, menu_items=menu_items),
+        **_staff_ui_context(request),
+    }
+    return {
+        "metrics": render_to_string(
+            "core/partials/backoffice_overview_metrics.html",
+            context,
+            request=request,
+        ),
+        "current_shift": render_to_string(
+            "core/partials/backoffice_overview_current_shift.html",
+            context,
+            request=request,
+        ),
+        "cash_analytics": render_to_string(
+            "core/partials/backoffice_overview_cash_analytics.html",
+            context,
+            request=request,
+        ),
+        "side_panels": render_to_string(
+            "core/partials/backoffice_overview_side_panels.html",
+            context,
+            request=request,
+        ),
+        "bottom_panels": render_to_string(
+            "core/partials/backoffice_overview_bottom_panels.html",
+            context,
+            request=request,
+        ),
+    }
+
+
+def _render_backoffice_reports_live_payload(request, *, menu_items=None):
+    context = {
+        "project_name": settings.PROJECT_NAME,
+        **_build_backoffice_reports_live_context(request, menu_items=menu_items),
+        **_staff_ui_context(request),
+    }
+    return {
+        "summary": render_to_string(
+            "core/partials/backoffice_reports_summary.html",
+            context,
+            request=request,
+        ),
+        "menu_sources": render_to_string(
+            "core/partials/backoffice_reports_menu_sources.html",
+            context,
+            request=request,
+        ),
+        "payments_writeoffs": render_to_string(
+            "core/partials/backoffice_reports_payments_writeoffs.html",
+            context,
+            request=request,
+        ),
+        "revenue_trends": render_to_string(
+            "core/partials/backoffice_reports_revenue_trends.html",
+            context,
+            request=request,
+        ),
+        "ingredients_actions": render_to_string(
+            "core/partials/backoffice_reports_ingredients_actions.html",
+            context,
+            request=request,
+        ),
+    }
+
+
+def _render_backoffice_shift_open_live_payload(request, *, menu_items=None):
+    context = {
+        "project_name": settings.PROJECT_NAME,
+        **_build_backoffice_shift_open_live_context(request, menu_items=menu_items),
+        **_staff_ui_context(request),
+    }
+    return {
+        "metrics": render_to_string(
+            "core/partials/backoffice_shift_open_metrics.html",
+            context,
+            request=request,
+        ),
+        "success_shift": render_to_string(
+            "core/partials/backoffice_shift_open_success.html",
+            context,
+            request=request,
+        ),
+        "active_shifts": render_to_string(
+            "core/partials/backoffice_shift_open_active.html",
+            context,
+            request=request,
+        ),
+        "side_panels": render_to_string(
+            "core/partials/backoffice_shift_open_side_panels.html",
+            context,
+            request=request,
+        ),
+    }
+
+
+def _render_backoffice_shift_close_live_payload(request, *, menu_items=None):
+    context = {
+        "project_name": settings.PROJECT_NAME,
+        **_build_backoffice_shift_close_live_context(request, menu_items=menu_items),
+        **_staff_ui_context(request),
+    }
+    return {
+        "preview_metrics": render_to_string(
+            "core/partials/backoffice_shift_close_preview_metrics.html",
+            context,
+            request=request,
+        ),
+        "success_closure": render_to_string(
+            "core/partials/backoffice_shift_close_success.html",
+            context,
+            request=request,
+        ),
+        "preview_snapshot": render_to_string(
+            "core/partials/backoffice_shift_close_preview.html",
+            context,
+            request=request,
+        ),
+        "side_panels": render_to_string(
+            "core/partials/backoffice_shift_close_side_panels.html",
+            context,
+            request=request,
+        ),
+    }
+
+
+def _build_backoffice_stocktake_live_context(request, *, menu_items=None):
+    if menu_items is None:
+        _categories, menu_items = _public_menu()
+
+    (
+        report_filter_form,
+        date_from,
+        date_to,
+        _selected_source,
+        _selected_payment_method,
+        _selected_payment_scope,
+    ) = _resolve_report_period(request)
+    stocktake_report = _build_stocktake_reports(date_from, date_to)
+    session_number = request.GET.get("session", "").strip()
+    success_session = None
+    if session_number:
+        success_session = (
+            StocktakeSession.objects.select_related("created_by")
+            .prefetch_related("lines__ingredient")
+            .filter(number=session_number)
+            .first()
+        )
+
+    return {
+        "success_session": success_session,
+        "report_filter_form": report_filter_form,
+        "date_from": date_from,
+        "date_to": date_to,
+        "recent_stocktakes": _recent_stocktakes(limit=8),
+        "recent_action_logs": _recent_action_logs(limit=8),
+        "backoffice_live_url": _build_live_url(
+            "backoffice_stocktake_live",
+            {
+                "session": session_number,
+                "date_from": date_from.isoformat() if date_from else "",
+                "date_to": date_to.isoformat() if date_to else "",
+            },
+        ),
+        "backoffice_live_ws_path": "/ws/backoffice/stocktake/",
+        **stocktake_report,
+        **_dashboard_metrics(menu_items),
+    }
+
+
+def _build_backoffice_procurement_live_context(request, *, menu_items=None):
+    if menu_items is None:
+        _categories, menu_items = _public_menu()
+
+    all_ingredients = list(
+        Ingredient.objects.filter(is_active=True)
+        .select_related("preferred_supplier")
+        .prefetch_related("batches")
+        .order_by("name")
+    )
+    selected_supplier = _resolve_procurement_supplier(request)
+    success_purchase_order = None
+    purchase_order_number = request.GET.get("po", "").strip()
+    if purchase_order_number:
+        success_purchase_order = (
+            PurchaseOrder.objects.select_related("supplier", "created_by")
+            .prefetch_related("items__ingredient")
+            .filter(number=purchase_order_number)
+            .first()
+        )
+
+    recent_purchase_orders = _recent_purchase_orders(limit=8)
+    low_stock_ingredients = [ingredient for ingredient in all_ingredients if ingredient.is_below_min_stock]
+    low_stock_rows = [
+        {
+            "ingredient": ingredient,
+            "recommended_quantity": _replenishment_quantity(ingredient),
+        }
+        for ingredient in low_stock_ingredients
+    ]
+    supplier_snapshots, unassigned_low_stock_ingredients = _build_procurement_supplier_snapshots(
+        all_ingredients
+    )
+    return {
+        "success_purchase_order": success_purchase_order,
+        "selected_supplier": selected_supplier,
+        "suppliers_count": Supplier.objects.filter(is_active=True).count(),
+        "pending_purchase_orders_count": PurchaseOrder.objects.filter(
+            status=PurchaseOrder.Status.PENDING
+        ).count(),
+        "received_purchase_orders_count": PurchaseOrder.objects.filter(
+            status=PurchaseOrder.Status.RECEIVED
+        ).count(),
+        "recent_purchase_orders": recent_purchase_orders,
+        "low_stock_ingredients": low_stock_rows[:8],
+        "unassigned_low_stock_ingredients": unassigned_low_stock_ingredients[:8],
+        "supplier_snapshots": supplier_snapshots,
+        "recent_action_logs": _recent_action_logs(limit=8),
+        "backoffice_live_url": _build_live_url(
+            "backoffice_procurement_live",
+            {
+                "supplier": selected_supplier.pk if selected_supplier else "",
+                "po": purchase_order_number,
+            },
+        ),
+        "backoffice_live_ws_path": "/ws/backoffice/procurement/",
+        **_dashboard_metrics(menu_items),
+    }
+
+
+def _build_backoffice_inventory_live_context(*, menu_items=None):
+    if menu_items is None:
+        _categories, menu_items = _public_menu()
+
+    inventory_snapshot = _inventory_snapshot(limit=8)
+    return {
+        "stop_list_items": [item for item in menu_items if item.is_on_stop_list],
+        "recent_action_logs": _recent_action_logs(limit=8),
+        "backoffice_live_url": reverse("backoffice_inventory_live"),
+        "backoffice_live_ws_path": "/ws/backoffice/inventory/",
+        **inventory_snapshot,
+        **_dashboard_metrics(menu_items),
+    }
+
+
+def _render_backoffice_stocktake_live_payload(request, *, menu_items=None):
+    context = {
+        "project_name": settings.PROJECT_NAME,
+        **_build_backoffice_stocktake_live_context(request, menu_items=menu_items),
+        **_staff_ui_context(request),
+    }
+    return {
+        "metrics": render_to_string(
+            "core/partials/backoffice_stocktake_metrics.html",
+            context,
+            request=request,
+        ),
+        "success_session": render_to_string(
+            "core/partials/backoffice_stocktake_success.html",
+            context,
+            request=request,
+        ),
+        "side_panels": render_to_string(
+            "core/partials/backoffice_stocktake_side_panels.html",
+            context,
+            request=request,
+        ),
+        "report_body": render_to_string(
+            "core/partials/backoffice_stocktake_report.html",
+            context,
+            request=request,
+        ),
+    }
+
+
+def _render_backoffice_procurement_live_payload(request, *, menu_items=None):
+    context = {
+        "project_name": settings.PROJECT_NAME,
+        **_build_backoffice_procurement_live_context(request, menu_items=menu_items),
+        **_staff_ui_context(request),
+    }
+    return {
+        "metrics": render_to_string(
+            "core/partials/backoffice_procurement_metrics.html",
+            context,
+            request=request,
+        ),
+        "success_purchase_order": render_to_string(
+            "core/partials/backoffice_procurement_success.html",
+            context,
+            request=request,
+        ),
+        "planning": render_to_string(
+            "core/partials/backoffice_procurement_planning.html",
+            context,
+            request=request,
+        ),
+        "recent_purchase_orders": render_to_string(
+            "core/partials/backoffice_procurement_recent_orders.html",
+            context,
+            request=request,
+        ),
+        "side_panels": render_to_string(
+            "core/partials/backoffice_procurement_side_panels.html",
+            context,
+            request=request,
+        ),
+    }
+
+
+def _render_backoffice_inventory_live_payload(request, *, menu_items=None):
+    context = {
+        "project_name": settings.PROJECT_NAME,
+        **_build_backoffice_inventory_live_context(menu_items=menu_items),
+        **_staff_ui_context(request),
+    }
+    return {
+        "metrics": render_to_string(
+            "core/partials/backoffice_inventory_metrics.html",
+            context,
+            request=request,
+        ),
+        "status_panels": render_to_string(
+            "core/partials/backoffice_inventory_status_panels.html",
+            context,
+            request=request,
+        ),
+        "bottom_panels": render_to_string(
+            "core/partials/backoffice_inventory_bottom_panels.html",
+            context,
+            request=request,
+        ),
+    }
+
+
+def _render_backoffice_alerts_payload(request):
+    context = {
+        "project_name": settings.PROJECT_NAME,
+        **build_backoffice_alerts_context(request.user),
+        **_staff_ui_context(request),
+    }
+    return render_to_string(
+        "core/partials/backoffice_alerts.html",
+        context,
+        request=request,
+    )
+
+
+def _resolve_notification_filters(data=None):
+    filter_form = NotificationCenterFilterForm(data or None)
+    filters = {
+        "query": "",
+        "severity": "",
+        "history_state": "",
+    }
+    if filter_form.is_valid():
+        filters.update(
+            {
+                "query": (filter_form.cleaned_data.get("query") or "").strip(),
+                "severity": filter_form.cleaned_data.get("severity") or "",
+                "history_state": filter_form.cleaned_data.get("history_state") or "",
+            }
+        )
+    return filter_form, filters
+
+
+def _resolve_backoffice_notifications_filters(request):
+    return _resolve_notification_filters(request.GET)
+
+
+def _build_backoffice_notifications_url(filters):
+    params = {key: value for key, value in filters.items() if value}
+    return _build_live_url("backoffice_notifications", params)
+
+
+def _build_backoffice_notification_presets_context(user, filters, *, preset_form=None):
+    presets = []
+    for preset in BackofficeNotificationPreset.objects.filter(user=user).order_by("name", "-updated_at", "-id"):
+        preset_filters = {
+            "query": preset.query,
+            "severity": preset.severity,
+            "history_state": preset.history_state,
+        }
+        presets.append(
+            {
+                "id": preset.pk,
+                "name": preset.name,
+                "query": preset.query,
+                "severity": preset.severity,
+                "history_state": preset.history_state,
+                "url": _build_backoffice_notifications_url(preset_filters),
+                "is_active": all((filters.get(key, "") or "") == (preset_filters.get(key, "") or "") for key in preset_filters),
+                "updated_at": preset.updated_at,
+            }
+        )
+
+    return {
+        "notification_presets": presets,
+        "notification_preset_form": preset_form or NotificationPresetForm(),
+    }
+
+
+def _build_backoffice_notifications_center_view_context(request, *, filter_form=None, filters=None):
+    if filter_form is None or filters is None:
+        filter_form, filters = _resolve_backoffice_notifications_filters(request)
+    live_query = request.GET.copy()
+    live_query.pop("export", None)
+    return {
+        **build_backoffice_notifications_center_context(request.user, **filters),
+        **_build_backoffice_notification_presets_context(request.user, filters),
+        "notification_filter_form": filter_form,
+        "backoffice_notifications_live_url": _build_live_url(
+            "backoffice_notifications_center_live",
+            live_query,
+        ),
+    }
+
+
+def _build_backoffice_notifications_export_sections(context):
+    filters = context["notification_filters"]
+    return [
+        {
+            "title": "Фильтры",
+            "headers": ["Параметр", "Значение"],
+            "rows": [
+                ["Поиск", filters["query"] or "Любой текст"],
+                ["Срочность", filters["severity_label"] or "Любая"],
+                ["Статус в истории", filters["history_state_label"] or "Все записи"],
+            ],
+        },
+        {
+            "title": "Активные сигналы",
+            "headers": ["Сигнал", "Срочность", "Описание", "Отпечаток", "Действие", "Ссылка"],
+            "rows": [
+                [
+                    alert["title"],
+                    alert["severity_label"],
+                    alert["description"],
+                    alert["fingerprint"],
+                    alert["action_label"],
+                    alert["action_url"],
+                ]
+                for alert in context["current_alerts"]
+            ],
+        },
+        {
+            "title": "Скрытые сигналы",
+            "headers": ["Сигнал", "Срочность", "Описание", "Отпечаток"],
+            "rows": [
+                [
+                    alert["title"],
+                    alert["severity_label"],
+                    alert["description"],
+                    alert["fingerprint"],
+                ]
+                for alert in context["hidden_current_alerts"]
+            ],
+        },
+        {
+            "title": "Повторные сигналы",
+            "headers": ["Сигнал", "Срочность", "Описание", "Квитировано ранее"],
+            "rows": [
+                [
+                    alert["title"],
+                    alert["severity_label"],
+                    alert["description"],
+                    alert["ack_count"],
+                ]
+                for alert in context["recurrent_active_alerts"]
+            ],
+        },
+        {
+            "title": "Часто возникающие типы",
+            "headers": ["Тип сигнала", "Статус", "Срочность", "Квитировано"],
+            "rows": [
+                [
+                    alert["title"],
+                    alert["status_label"],
+                    alert["severity_label"],
+                    alert["ack_count"],
+                ]
+                for alert in context["recurrent_alerts"]
+            ],
+        },
+        {
+            "title": "История квитирования",
+            "headers": ["Сигнал", "Статус", "Срочность", "Отпечаток", "Квитировано", "Повторений"],
+            "rows": [
+                [
+                    item["title"],
+                    item["status_label"],
+                    item["severity_label"],
+                    item["fingerprint"],
+                    timezone.localtime(item["acknowledged_at"]).strftime("%Y-%m-%d %H:%M"),
+                    item["repeat_count"],
+                ]
+                for item in context["acknowledgement_history"]
+            ],
+        },
+    ]
