@@ -1668,3 +1668,664 @@ def _build_stocktake_reports(date_from, date_to):
         "sessions": sessions,
         "discrepancy_rows": discrepancy_rows,
     }
+
+
+def _build_reports(date_from, date_to, *, source="", payment_method="", payment_scope=""):
+    order_scope_filter = {}
+    movement_order_scope_filter = {}
+    if source:
+        order_scope_filter["source"] = source
+        movement_order_scope_filter["order__source"] = source
+    if payment_method:
+        order_scope_filter["payment_method"] = payment_method
+        movement_order_scope_filter["order__payment_method"] = payment_method
+
+    period_filter = {
+        "created_at__date__range": (date_from, date_to),
+        **order_scope_filter,
+    }
+    paid_filter = {
+        "paid_at__date__range": (date_from, date_to),
+        **order_scope_filter,
+    }
+    refunded_filter = {
+        "refunded_at__date__range": (date_from, date_to),
+        **order_scope_filter,
+    }
+    movement_filter = {"created_at__date__range": (date_from, date_to)}
+    if payment_scope == "paid":
+        orders_in_period = CustomerOrder.objects.filter(
+            payment_status=CustomerOrder.PaymentStatus.PAID,
+            **paid_filter,
+        )
+        paid_orders = orders_in_period
+        refunded_orders = CustomerOrder.objects.none()
+    elif payment_scope == "refunded":
+        orders_in_period = CustomerOrder.objects.filter(
+            payment_status=CustomerOrder.PaymentStatus.REFUNDED,
+            **refunded_filter,
+        )
+        paid_orders = CustomerOrder.objects.none()
+        refunded_orders = orders_in_period
+    else:
+        orders_in_period = CustomerOrder.objects.filter(**period_filter)
+        paid_orders = CustomerOrder.objects.filter(payment_status=CustomerOrder.PaymentStatus.PAID, **paid_filter)
+        refunded_orders = CustomerOrder.objects.filter(
+            payment_status=CustomerOrder.PaymentStatus.REFUNDED,
+            **refunded_filter,
+        )
+
+    order_ids_in_period = list(orders_in_period.values_list("id", flat=True))
+    production_filter = {
+        "movement_type": StockMovement.MovementType.PRODUCTION,
+        **movement_filter,
+        **movement_order_scope_filter,
+    }
+    if payment_scope:
+        production_filter["order_id__in"] = order_ids_in_period
+    paid_orders_list = list(paid_orders)
+    refunded_orders_list = list(refunded_orders)
+    payment_flow_summary = _build_payment_flow_summary(paid_orders_list, refunded_orders_list)
+
+    revenue_total = sum((order.total_amount for order in paid_orders_list), Decimal("0.00")).quantize(
+        Decimal("0.01")
+    )
+    paid_orders_count = len(paid_orders_list)
+    average_check = (
+        (revenue_total / paid_orders_count).quantize(Decimal("0.01"))
+        if paid_orders_count
+        else Decimal("0.00")
+    )
+
+    top_menu_items = list(
+        CustomerOrderItem.objects.filter(
+            order_id__in=order_ids_in_period,
+        )
+        .values("menu_item_name")
+        .annotate(
+            total_quantity=Sum("quantity"),
+            total_revenue=Sum("line_total"),
+            orders_count=Count("order", distinct=True),
+        )
+        .order_by("-total_revenue", "-total_quantity", "menu_item_name")[:6]
+    )
+
+    writeoffs_by_reason = list(
+        StockMovement.objects.filter(
+            movement_type__in=[
+                StockMovement.MovementType.SPOILAGE,
+                StockMovement.MovementType.EXPIRY,
+                StockMovement.MovementType.ADJUSTMENT,
+            ],
+            **movement_filter,
+        )
+        .values("movement_type", "ingredient__unit")
+        .annotate(
+            total_quantity=Sum("quantity"),
+            ingredients_count=Count("ingredient", distinct=True),
+        )
+        .order_by("movement_type", "ingredient__unit")
+    )
+    for item in writeoffs_by_reason:
+        item["label"] = StockMovement.MovementType(item["movement_type"]).label
+        item["unit_label"] = Ingredient.Unit(item["ingredient__unit"]).label
+
+    top_ingredients = list(
+        StockMovement.objects.filter(**production_filter)
+        .values("ingredient__name", "ingredient__unit")
+        .annotate(
+            total_quantity=Sum("quantity"),
+            related_orders=Count("order", distinct=True),
+        )
+        .order_by("-total_quantity", "ingredient__name")[:8]
+    )
+    for item in top_ingredients:
+        item["unit_label"] = Ingredient.Unit(item["ingredient__unit"]).label
+
+    revenue_by_day = _build_payment_period_rows(
+        date_from,
+        date_to,
+        paid_orders_list,
+        refunded_orders_list,
+        period="day",
+    )
+    revenue_by_week = _build_payment_period_rows(
+        date_from,
+        date_to,
+        paid_orders_list,
+        refunded_orders_list,
+        period="week",
+    )
+
+    source_summary = list(
+        orders_in_period.values("source")
+        .annotate(
+            orders_count=Count("id"),
+            paid_count=Count("id", filter=Q(payment_status=CustomerOrder.PaymentStatus.PAID)),
+        )
+        .order_by("source")
+    )
+    for item in source_summary:
+        item["label"] = CustomerOrder.Source(item["source"]).label
+
+    summary = {
+        "orders_count": orders_in_period.count(),
+        "paid_orders_count": paid_orders_count,
+        "refunded_orders_count": len(refunded_orders_list),
+        "completed_orders_count": orders_in_period.filter(status=CustomerOrder.Status.COMPLETED).count(),
+        "pending_orders_count": orders_in_period.exclude(
+            status__in=[CustomerOrder.Status.COMPLETED, CustomerOrder.Status.CANCELLED]
+        ).count(),
+        "revenue_total": revenue_total,
+        "average_check": average_check,
+        "cash_sales_total": payment_flow_summary["cash_sales_total"],
+        "cashless_sales_total": payment_flow_summary["cashless_sales_total"],
+        "refunds_total": payment_flow_summary["refunds_total"],
+        "cash_refunds_total": payment_flow_summary["cash_refunds_total"],
+        "net_cash_total": payment_flow_summary["net_cash_total"],
+        "writeoff_events_count": StockMovement.objects.filter(
+            movement_type__in=[
+                StockMovement.MovementType.SPOILAGE,
+                StockMovement.MovementType.EXPIRY,
+                StockMovement.MovementType.ADJUSTMENT,
+            ],
+            **movement_filter,
+        ).count(),
+        "production_movements_count": StockMovement.objects.filter(**production_filter).count(),
+    }
+
+    return {
+        "summary": summary,
+        "top_menu_items": top_menu_items,
+        "writeoffs_by_reason": writeoffs_by_reason,
+        "top_ingredients": top_ingredients,
+        "revenue_by_day": revenue_by_day,
+        "revenue_by_week": revenue_by_week,
+        "source_summary": source_summary,
+        "payment_method_summary": payment_flow_summary["payment_method_summary"],
+    }
+
+
+def _yes_no(value):
+    return "Да" if value else "Нет"
+
+
+def _build_report_export_sections(date_from, date_to, report_data, report_filter_summary):
+    summary = report_data["summary"]
+    filter_label = (
+        ", ".join(f"{item['label']}: {item['value']}" for item in report_filter_summary)
+        if report_filter_summary
+        else "Без дополнительных фильтров"
+    )
+    return [
+        {
+            "title": "Сводка",
+            "headers": ["Показатель", "Значение"],
+            "rows": [
+                ["Период", f"{date_from.isoformat()} - {date_to.isoformat()}"],
+                ["Фильтры", filter_label],
+                ["Заказы", summary["orders_count"]],
+                ["Оплаченные заказы", summary["paid_orders_count"]],
+                ["Возвраты", summary["refunded_orders_count"]],
+                ["Выручка", summary["revenue_total"]],
+                ["Наличные продажи", summary["cash_sales_total"]],
+                ["Безналичные продажи", summary["cashless_sales_total"]],
+                ["Сумма возвратов", summary["refunds_total"]],
+                ["Возвраты наличными", summary["cash_refunds_total"]],
+                ["Чистый cash-flow", summary["net_cash_total"]],
+                ["Средний чек", summary["average_check"]],
+            ],
+        },
+        {
+            "title": "Способы оплаты",
+            "headers": [
+                "Способ",
+                "Влияет на кассу",
+                "Оплаченных заказов",
+                "Оплачено",
+                "Возвратов",
+                "Возвращено",
+                "Итого",
+            ],
+            "rows": [
+                [
+                    item["label"],
+                    "Да" if item["affects_cash"] else "Нет",
+                    item["paid_orders_count"],
+                    item["paid_total"],
+                    item["refunded_orders_count"],
+                    item["refunded_total"],
+                    item["net_total"],
+                ]
+                for item in report_data["payment_method_summary"]
+            ],
+        },
+        {
+            "title": "Источники заказов",
+            "headers": ["Источник", "Заказов", "Оплачено"],
+            "rows": [
+                [item["label"], item["orders_count"], item["paid_count"]]
+                for item in report_data["source_summary"]
+            ],
+        },
+        {
+            "title": "Топ меню",
+            "headers": ["Позиция", "Количество", "Выручка", "Заказов"],
+            "rows": [
+                [
+                    item["menu_item_name"],
+                    item["total_quantity"],
+                    item["total_revenue"],
+                    item["orders_count"],
+                ]
+                for item in report_data["top_menu_items"]
+            ],
+        },
+        {
+            "title": "Дни",
+            "headers": [
+                "День",
+                "Оплачено",
+                "Возвраты",
+                "Выручка",
+                "Сумма возвратов",
+                "Наличные",
+                "Безнал",
+                "Возвраты наличными",
+                "Cash-flow",
+            ],
+            "rows": [
+                [
+                    item["day"].isoformat(),
+                    item["paid_orders_count"],
+                    item["refunded_orders_count"],
+                    item["revenue_total"],
+                    item["refunds_total"],
+                    item["cash_sales_total"],
+                    item["cashless_sales_total"],
+                    item["cash_refunds_total"],
+                    item["net_cash_total"],
+                ]
+                for item in report_data["revenue_by_day"]
+            ],
+        },
+        {
+            "title": "Недели",
+            "headers": [
+                "Начало недели",
+                "Конец недели",
+                "Оплачено",
+                "Возвраты",
+                "Выручка",
+                "Сумма возвратов",
+                "Наличные",
+                "Безнал",
+                "Возвраты наличными",
+                "Cash-flow",
+            ],
+            "rows": [
+                [
+                    item["week_start"].isoformat(),
+                    item["week_end"].isoformat(),
+                    item["paid_orders_count"],
+                    item["refunded_orders_count"],
+                    item["revenue_total"],
+                    item["refunds_total"],
+                    item["cash_sales_total"],
+                    item["cashless_sales_total"],
+                    item["cash_refunds_total"],
+                    item["net_cash_total"],
+                ]
+                for item in report_data["revenue_by_week"]
+            ],
+        },
+        {
+            "title": "Списания",
+            "headers": ["Причина", "Количество", "Единица", "Ингредиентов"],
+            "rows": [
+                [
+                    item["label"],
+                    item["total_quantity"],
+                    item["unit_label"],
+                    item["ingredients_count"],
+                ]
+                for item in report_data["writeoffs_by_reason"]
+            ],
+        },
+        {
+            "title": "Ингредиенты",
+            "headers": ["Ингредиент", "Количество", "Единица", "Заказов"],
+            "rows": [
+                [
+                    item["ingredient__name"],
+                    item["total_quantity"],
+                    item["unit_label"],
+                    item["related_orders"],
+                ]
+                for item in report_data["top_ingredients"]
+            ],
+        },
+    ]
+
+
+def _build_report_export_filename(date_from, date_to, *, source, payment_method, payment_scope, extension):
+    parts = ["freshbalance-report", date_from.isoformat(), date_to.isoformat()]
+    if source:
+        parts.append(source)
+    if payment_method:
+        parts.append(payment_method)
+    if payment_scope:
+        parts.append(payment_scope)
+    return f"{'-'.join(parts)}.{extension}"
+
+
+def _build_snapshot_export_filename(prefix, extension):
+    return f"freshbalance-{prefix}-{timezone.localdate().isoformat()}.{extension}"
+
+
+def _build_period_export_filename(prefix, date_from, date_to, extension):
+    return f"freshbalance-{prefix}-{date_from.isoformat()}-{date_to.isoformat()}.{extension}"
+
+
+def _build_export_url(request, export_format):
+    query = request.GET.copy()
+    query["export"] = export_format
+    return f"?{query.urlencode()}"
+
+
+def _build_live_url(route_name, params=None):
+    params = {key: value for key, value in (params or {}).items() if value not in (None, "")}
+    url = reverse(route_name)
+    if not params:
+        return url
+    return f"{url}?{urlencode(params)}"
+
+
+def _format_local_datetime(value, *, pattern="%Y-%m-%d %H:%M"):
+    if not value:
+        return ""
+    return timezone.localtime(value).strftime(pattern)
+
+
+def _payment_provider_label(provider_code):
+    return {
+        "cash_desk": "Касса",
+        "card_terminal": "Терминал",
+        "sbp_qr": "СБП QR",
+        "online_gateway": "Онлайн-шлюз",
+        "manual": "Ручная фиксация",
+    }.get(provider_code, provider_code or "")
+
+
+def _payment_ui_context():
+    payment_form = BackofficeOrderPaymentForm()
+    return {
+        "payment_method_choices": payment_form.fields["payment_method"].choices,
+    }
+
+
+def _decorate_payment_operations(payments):
+    for payment in payments:
+        payment.provider_label = _payment_provider_label(payment.provider_code)
+    return payments
+
+
+def _attach_order_payment_state(order):
+    payments = _decorate_payment_operations(list(order.payments.all()))
+    successful_operations = [payment for payment in payments if payment.is_successful]
+    successful_charges = [payment for payment in successful_operations if payment.is_charge]
+    successful_refunds = [payment for payment in successful_operations if payment.is_refund]
+    successful_charges_total = sum((payment.amount for payment in successful_charges), Decimal("0.00")).quantize(
+        Decimal("0.01")
+    )
+    successful_refunds_total = sum((payment.amount for payment in successful_refunds), Decimal("0.00")).quantize(
+        Decimal("0.01")
+    )
+    net_paid_total = (successful_charges_total - successful_refunds_total).quantize(Decimal("0.01"))
+    remaining_payment_amount = max(
+        (order.total_amount - net_paid_total).quantize(Decimal("0.01")),
+        Decimal("0.00"),
+    )
+    order.payment_operations = payments
+    order.successful_charges = successful_charges
+    order.latest_successful_operation = successful_operations[0] if successful_operations else None
+    order.latest_successful_charge = successful_charges[0] if successful_charges else None
+    order.latest_successful_refund = successful_refunds[0] if successful_refunds else None
+    order.successful_charges_total = successful_charges_total
+    order.successful_refunds_total = successful_refunds_total
+    order.net_paid_total = net_paid_total
+    order.remaining_payment_amount = remaining_payment_amount
+    order.has_partial_payment = successful_charges_total > Decimal("0.00") and remaining_payment_amount > Decimal(
+        "0.00"
+    )
+    order.has_split_payment = len(successful_charges) > 1
+    order.has_partial_refund = (
+        successful_refunds_total > Decimal("0.00")
+        and order.payment_status != CustomerOrder.PaymentStatus.REFUNDED
+    )
+    order.can_capture_payment = (
+        order.source == CustomerOrder.Source.BACKOFFICE
+        and order.status != CustomerOrder.Status.CANCELLED
+        and order.payment_status != CustomerOrder.PaymentStatus.REFUNDED
+        and remaining_payment_amount > Decimal("0.00")
+    )
+    order.can_refund = (
+        order.source == CustomerOrder.Source.BACKOFFICE
+        and order.payment_status == CustomerOrder.PaymentStatus.PAID
+        and order.latest_successful_charge is not None
+        and any(item.active_quantity > 0 for item in order.items.all())
+    )
+    order.can_cancel = (
+        order.source == CustomerOrder.Source.BACKOFFICE
+        and order.status in {CustomerOrder.Status.NEW, CustomerOrder.Status.PAID}
+        and any(item.active_quantity > 0 for item in order.items.all())
+    )
+    return order
+
+
+def _attach_orders_payment_state(orders):
+    return [_attach_order_payment_state(order) for order in orders]
+
+
+def _render_tabular_csv(filename, sections):
+    response = HttpResponse(content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="{filename}"'
+    response.write("\ufeff")
+    writer = csv.writer(response)
+
+    for section in sections:
+        writer.writerow([section["title"]])
+        writer.writerow(section["headers"])
+        for row in section["rows"]:
+            writer.writerow(row)
+        writer.writerow([])
+
+    return response
+
+
+def _render_tabular_xlsx(filename, sections):
+    from openpyxl import Workbook
+
+    def normalize_value(value):
+        if isinstance(value, Decimal):
+            return float(value)
+        if isinstance(value, str):
+            normalized = value.strip()
+            if normalized:
+                unsigned = normalized.removeprefix("-")
+                if unsigned.replace(".", "", 1).isdigit():
+                    return float(Decimal(normalized))
+        return value
+
+    workbook = Workbook()
+    default_sheet = workbook.active
+    workbook.remove(default_sheet)
+
+    for section in sections:
+        sheet = workbook.create_sheet(title=section["title"][:31])
+        sheet.append([section["title"]])
+        sheet.append([])
+        sheet.append(section["headers"])
+        for row in section["rows"]:
+            normalized_row = [normalize_value(value) for value in row]
+            sheet.append(normalized_row)
+
+        for column in sheet.columns:
+            max_length = max((len(str(cell.value)) for cell in column if cell.value is not None), default=0)
+            sheet.column_dimensions[column[0].column_letter].width = min(max(max_length + 2, 12), 36)
+
+    buffer = BytesIO()
+    workbook.save(buffer)
+    buffer.seek(0)
+
+    response = HttpResponse(
+        buffer.getvalue(),
+        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+    response["Content-Disposition"] = f'attachment; filename="{filename}"'
+    return response
+
+
+def _render_report_csv(filename, sections):
+    return _render_tabular_csv(filename, sections)
+
+
+def _render_report_xlsx(filename, sections):
+    return _render_tabular_xlsx(filename, sections)
+
+
+def _build_menu_export_sections(categories, menu_items, ingredients):
+    recipe_rows = []
+    for item in menu_items:
+        for recipe_item in item.recipe_card:
+            recipe_rows.append(
+                [
+                    item.category.name,
+                    item.name,
+                    recipe_item.ingredient.name,
+                    recipe_item.quantity,
+                    recipe_item.unit,
+                    _yes_no(recipe_item.ingredient.is_active),
+                    recipe_item.ingredient.available_quantity,
+                    recipe_item.ingredient.expired_quantity,
+                ]
+            )
+
+    return [
+        {
+            "title": "Категории",
+            "headers": [
+                "Категория",
+                "Активна",
+                "Порядок",
+                "Описание",
+                "Позиции",
+                "Опубликовано",
+                "Стоп-лист",
+            ],
+            "rows": [
+                [
+                    category.name,
+                    _yes_no(category.is_active),
+                    category.sort_order,
+                    category.description,
+                    len(category.catalog_items),
+                    category.published_count,
+                    category.stop_list_count,
+                ]
+                for category in categories
+            ],
+        },
+        {
+            "title": "Позиции меню",
+            "headers": [
+                "Категория",
+                "Позиция",
+                "Цена",
+                "Выход",
+                "Время приготовления",
+                "Опубликована",
+                "Витрина",
+                "Ручной стоп-лист",
+                "В стоп-листе",
+                "Доступно порций",
+                "Ккал",
+                "Белки",
+                "Жиры",
+                "Углеводы",
+                "Причины стоп-листа",
+                "Описание",
+            ],
+            "rows": [
+                [
+                    item.category.name,
+                    item.name,
+                    item.price,
+                    item.output_weight,
+                    item.preparation_time_minutes,
+                    _yes_no(item.is_published),
+                    _yes_no(item.is_featured),
+                    _yes_no(item.manual_stop_list),
+                    _yes_no(item.is_on_stop_list),
+                    item.available_portions,
+                    item.calories,
+                    item.proteins,
+                    item.fats,
+                    item.carbs,
+                    " | ".join(item.stop_list_reason_labels),
+                    item.description,
+                ]
+                for item in menu_items
+            ],
+        },
+        {
+            "title": "Техкарты",
+            "headers": [
+                "Категория",
+                "Позиция",
+                "Ингредиент",
+                "Количество на порцию",
+                "Единица",
+                "Ингредиент активен",
+                "Доступно",
+                "Просрочено",
+            ],
+            "rows": recipe_rows,
+        },
+        {
+            "title": "Ингредиенты",
+            "headers": [
+                "Ингредиент",
+                "Единица",
+                "Активен",
+                "Поставщик",
+                "Ккал",
+                "Белки",
+                "Жиры",
+                "Углеводы",
+                "Минимум",
+                "Срок хранения, дней",
+                "Доступно",
+                "Просрочено",
+                "Комментарий",
+            ],
+            "rows": [
+                [
+                    ingredient.name,
+                    ingredient.get_unit_display(),
+                    _yes_no(ingredient.is_active),
+                    ingredient.preferred_supplier.name if ingredient.preferred_supplier else "",
+                    ingredient.calories_per_100_units,
+                    ingredient.proteins_per_100_units,
+                    ingredient.fats_per_100_units,
+                    ingredient.carbs_per_100_units,
+                    ingredient.min_stock_level,
+                    ingredient.shelf_life_days,
+                    ingredient.available_quantity,
+                    ingredient.expired_quantity,
+                    ingredient.notes,
+                ]
+                for ingredient in ingredients
+            ],
+        },
+    ]
