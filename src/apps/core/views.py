@@ -2990,3 +2990,606 @@ def _build_shift_close_export_sections(
         }
     )
     return sections
+
+
+def _build_stocktake_export_sections(date_from, date_to, stocktake_report):
+    summary = stocktake_report["summary"]
+    sessions = stocktake_report["sessions"]
+    discrepancy_rows = stocktake_report["discrepancy_rows"]
+    return [
+        {
+            "title": "Сводка",
+            "headers": ["Показатель", "Значение"],
+            "rows": [
+                ["Период", f"{date_from.isoformat()} - {date_to.isoformat()}"],
+                ["Инвентаризаций", summary["sessions_count"]],
+                ["Закрытий смены", summary["shift_close_sessions_count"]],
+                ["Строк с расхождениями", summary["discrepancy_lines_count"]],
+                ["Недостачи", summary["shortage_lines_count"]],
+                ["Излишки", summary["surplus_lines_count"]],
+            ],
+        },
+        {
+            "title": "Причины",
+            "headers": ["Причина", "Строк", "Недостача", "Излишек", "Единица"],
+            "rows": [
+                [
+                    item["label"],
+                    item["lines_count"],
+                    item["shortage_total"],
+                    item["surplus_total"],
+                    item["unit_label"],
+                ]
+                for item in stocktake_report["reasons_summary"]
+            ],
+        },
+        {
+            "title": "Ингредиенты",
+            "headers": ["Ингредиент", "Строк", "Недостача", "Излишек", "Единица"],
+            "rows": [
+                [
+                    item["ingredient_name"],
+                    item["lines_count"],
+                    item["shortage_total"],
+                    item["surplus_total"],
+                    item["unit_label"],
+                ]
+                for item in stocktake_report["top_discrepancy_ingredients"]
+            ],
+        },
+        {
+            "title": "Сессии",
+            "headers": [
+                "Номер",
+                "Применена",
+                "Сотрудник",
+                "Закрытие смены",
+                "Статус",
+                "Строк",
+                "С расхождениями",
+                "Комментарий",
+            ],
+            "rows": [
+                [
+                    session.number,
+                    _format_local_datetime(session.applied_at),
+                    session.created_by.get_username() if session.created_by else "",
+                    _yes_no(session.is_shift_close),
+                    session.get_status_display(),
+                    session.lines.count(),
+                    sum(1 for line in session.lines.all() if line.difference_quantity != Decimal("0.00")),
+                    session.comment,
+                ]
+                for session in sessions
+            ],
+        },
+        {
+            "title": "Расхождения",
+            "headers": [
+                "Сессия",
+                "Дата",
+                "Сотрудник",
+                "Закрытие смены",
+                "Ингредиент",
+                "Системно",
+                "Факт",
+                "Разница",
+                "Единица",
+                "Причина",
+                "Комментарий",
+            ],
+            "rows": [
+                [
+                    row["session_number"],
+                    _format_local_datetime(row["applied_at"]),
+                    row["created_by"],
+                    _yes_no(row["is_shift_close"]),
+                    row["ingredient_name"],
+                    row["expected_quantity"],
+                    row["actual_quantity"],
+                    row["difference_quantity"],
+                    row["unit_label"],
+                    row["reason_label"],
+                    row["note"],
+                ]
+                for row in discrepancy_rows
+            ],
+        },
+    ]
+
+
+def _build_order_create_export_sections(categories, menu_items):
+    backoffice_orders = list(
+        CustomerOrder.objects.filter(source=CustomerOrder.Source.BACKOFFICE)
+        .select_related("created_by", "kitchen_actor")
+        .prefetch_related("items")
+        .order_by("-created_at", "-id")
+    )
+    total_revenue = sum((order.total_amount for order in backoffice_orders), Decimal("0.00")).quantize(
+        Decimal("0.01")
+    )
+    paid_orders_count = sum(
+        1 for order in backoffice_orders if order.payment_status == CustomerOrder.PaymentStatus.PAID
+    )
+    pending_orders_count = sum(
+        1
+        for order in backoffice_orders
+        if order.payment_status == CustomerOrder.PaymentStatus.PENDING
+        and order.status != CustomerOrder.Status.CANCELLED
+    )
+    recipe_rows = []
+    for item in menu_items:
+        for recipe_item in item.recipe_items.select_related("ingredient").all():
+            recipe_rows.append(
+                [
+                    item.category.name,
+                    item.name,
+                    recipe_item.ingredient.name,
+                    recipe_item.quantity,
+                    recipe_item.ingredient.get_unit_display(),
+                ]
+            )
+
+    order_item_rows = []
+    for order in backoffice_orders:
+        for item in order.items.all():
+            order_item_rows.append(
+                [
+                    order.order_number,
+                    item.menu_item_name,
+                    item.active_quantity,
+                    item.unit_price,
+                    item.line_total,
+                ]
+            )
+
+    return [
+        {
+            "title": "Сводка",
+            "headers": ["Показатель", "Значение"],
+            "rows": [
+                ["Категорий меню", len(categories)],
+                ["Позиции доступны", sum(1 for item in menu_items if not item.is_on_stop_list)],
+                ["Позиции в стоп-листе", sum(1 for item in menu_items if item.is_on_stop_list)],
+                ["Внутренних заказов", len(backoffice_orders)],
+                ["Оплаченных заказов", paid_orders_count],
+                ["Ждут оплаты", pending_orders_count],
+                ["Сумма заказов", total_revenue],
+            ],
+        },
+        {
+            "title": "Меню",
+            "headers": [
+                "Категория",
+                "Позиция",
+                "Цена",
+                "Доступно порций",
+                "Ккал",
+                "Белки",
+                "Жиры",
+                "Углеводы",
+                "В стоп-листе",
+                "Причины стоп-листа",
+            ],
+            "rows": [
+                [
+                    item.category.name,
+                    item.name,
+                    item.price,
+                    item.available_portions,
+                    item.calories,
+                    item.proteins,
+                    item.fats,
+                    item.carbs,
+                    _yes_no(item.is_on_stop_list),
+                    " | ".join(item.stop_list_reason_labels),
+                ]
+                for item in menu_items
+            ],
+        },
+        {
+            "title": "Техкарты",
+            "headers": ["Категория", "Позиция", "Ингредиент", "Количество", "Единица"],
+            "rows": recipe_rows,
+        },
+        {
+            "title": "Заказы",
+            "headers": [
+                "Номер",
+                "Дата",
+                "Клиент",
+                "Телефон",
+                "Статус",
+                "Оплата",
+                "Способ оплаты",
+                "Сумма",
+                "Стойка",
+                "Кухня",
+                "Комментарий",
+            ],
+            "rows": [
+                [
+                    order.order_number,
+                    _format_local_datetime(order.created_at),
+                    order.customer_name,
+                    order.phone,
+                    order.get_status_display(),
+                    order.get_payment_status_display(),
+                    order.get_payment_method_display() if order.payment_method else "",
+                    order.total_amount,
+                    order.created_by.get_username() if order.created_by else "",
+                    order.kitchen_actor.get_username() if order.kitchen_actor else "",
+                    order.comment,
+                ]
+                for order in backoffice_orders
+            ],
+        },
+        {
+            "title": "Строки заказа",
+            "headers": ["Заказ", "Позиция", "Активно", "Цена", "Сумма"],
+            "rows": order_item_rows,
+        },
+    ]
+
+
+def _build_kitchen_export_sections(active_orders, completed_orders):
+    active_orders = list(active_orders)
+    completed_orders = list(completed_orders)
+    active_order_item_rows = []
+    for order in active_orders:
+        for item in order.items.all():
+            if item.active_quantity <= 0:
+                continue
+            active_order_item_rows.append(
+                [
+                    order.order_number,
+                    order.get_status_display(),
+                    item.menu_item_name,
+                    item.active_quantity,
+                    item.line_total,
+                ]
+            )
+
+    completed_order_item_rows = []
+    for order in completed_orders:
+        for item in order.items.all():
+            completed_order_item_rows.append(
+                [
+                    order.order_number,
+                    _format_local_datetime(order.updated_at),
+                    item.menu_item_name,
+                    item.quantity,
+                    item.line_total,
+                ]
+            )
+
+    return [
+        {
+            "title": "Сводка",
+            "headers": ["Показатель", "Значение"],
+            "rows": [
+                ["Активных заказов", len(active_orders)],
+                [
+                    "Ждут оплаты",
+                    sum(
+                        1
+                        for order in active_orders
+                        if order.payment_status == CustomerOrder.PaymentStatus.PENDING
+                    ),
+                ],
+                [
+                    "Готовятся",
+                    sum(1 for order in active_orders if order.status == CustomerOrder.Status.PREPARING),
+                ],
+                ["Готовы к выдаче", sum(1 for order in active_orders if order.status == CustomerOrder.Status.READY)],
+                ["Недавно завершены", len(completed_orders)],
+            ],
+        },
+        {
+            "title": "Активная очередь",
+            "headers": [
+                "Номер",
+                "Источник",
+                "Статус",
+                "Оплата",
+                "Способ оплаты",
+                "Сумма",
+                "Создан",
+                "Клиент",
+                "Стойка",
+                "Кухня",
+                "Комментарий",
+            ],
+            "rows": [
+                [
+                    order.order_number,
+                    order.get_source_display(),
+                    order.get_status_display(),
+                    order.get_payment_status_display(),
+                    order.get_payment_method_display() if order.payment_method else "",
+                    order.total_amount,
+                    _format_local_datetime(order.created_at),
+                    order.customer_name,
+                    order.created_by.get_username() if order.created_by else "",
+                    order.kitchen_actor.get_username() if order.kitchen_actor else "",
+                    order.comment,
+                ]
+                for order in active_orders
+            ],
+        },
+        {
+            "title": "Позиции в работе",
+            "headers": ["Заказ", "Статус", "Позиция", "Количество", "Сумма"],
+            "rows": active_order_item_rows,
+        },
+        {
+            "title": "Завершенные",
+            "headers": [
+                "Номер",
+                "Источник",
+                "Обновлен",
+                "Клиент",
+                "Сумма",
+                "Способ оплаты",
+                "Кухня",
+            ],
+            "rows": [
+                [
+                    order.order_number,
+                    order.get_source_display(),
+                    _format_local_datetime(order.updated_at),
+                    order.customer_name,
+                    order.total_amount,
+                    order.get_payment_method_display() if order.payment_method else "",
+                    order.kitchen_actor.get_username() if order.kitchen_actor else "",
+                ]
+                for order in completed_orders
+            ],
+        },
+        {
+            "title": "Позиции выданы",
+            "headers": ["Заказ", "Обновлен", "Позиция", "Количество", "Сумма"],
+            "rows": completed_order_item_rows,
+        },
+    ]
+
+
+def _order_print_queryset():
+    order_items_queryset = CustomerOrderItem.objects.select_related("menu_item__category").order_by("id")
+    payment_queryset = OrderPayment.objects.select_related("processed_by").order_by("-processed_at", "-id")
+    return CustomerOrder.objects.select_related(
+        "created_by__employee_profile",
+        "kitchen_actor__employee_profile",
+    ).prefetch_related(
+        Prefetch("items", queryset=order_items_queryset),
+        Prefetch("payments", queryset=payment_queryset),
+    )
+
+
+def _build_order_print_payload(order):
+    items = list(order.items.all())
+    _attach_order_payment_state(order)
+    payments = order.payment_operations
+    successful_payments = [payment for payment in payments if payment.is_successful]
+    latest_charge = order.latest_successful_charge
+    latest_refund = order.latest_successful_refund
+    total_quantity = sum((item.active_quantity for item in items), 0)
+    original_total_quantity = sum((item.quantity for item in items), 0)
+    total_calories = sum(
+        (
+            item.menu_item.calories * Decimal(str(item.active_quantity))
+            for item in items
+            if item.menu_item_id
+        ),
+        Decimal("0.00"),
+    ).quantize(Decimal("0.01"))
+    total_output_weight = sum(
+        (
+            item.menu_item.output_weight * Decimal(str(item.active_quantity))
+            for item in items
+            if item.menu_item_id
+        ),
+        Decimal("0.00"),
+    ).quantize(Decimal("0.01"))
+    return {
+        "items": items,
+        "items_count": len(items),
+        "total_quantity": total_quantity,
+        "original_total_quantity": original_total_quantity,
+        "total_calories": total_calories,
+        "total_output_weight": total_output_weight,
+        "payments": payments,
+        "payments_count": len(payments),
+        "successful_payments_count": len(successful_payments),
+        "latest_payment": latest_charge,
+        "latest_charge": latest_charge,
+        "latest_refund": latest_refund,
+        "latest_successful_operation": order.latest_successful_operation,
+        "successful_charges_total": order.successful_charges_total,
+        "successful_refunds_total": order.successful_refunds_total,
+        "net_paid_total": order.net_paid_total,
+        "remaining_payment_amount": order.remaining_payment_amount,
+        "has_split_payment": order.has_split_payment,
+        "created_by_display": _staff_display_name(order.created_by),
+        "kitchen_actor_display": _staff_display_name(order.kitchen_actor),
+    }
+
+
+def _completed_kitchen_orders(limit=6):
+    completed_orders = list(
+        CustomerOrder.objects.prefetch_related(
+            "items",
+            Prefetch(
+                "payments",
+                queryset=OrderPayment.objects.select_related("processed_by").order_by("-processed_at", "-id"),
+            ),
+        )
+        .filter(status=CustomerOrder.Status.COMPLETED)
+        .order_by("-updated_at", "-id")[:limit]
+    )
+    return _attach_orders_payment_state(completed_orders)
+
+
+def _build_backoffice_order_create_live_context(request, *, menu_items=None):
+    if menu_items is None:
+        _categories, menu_items = _public_menu()
+
+    order_number = _normalize_order_number(request.GET.get("order"))
+    success_order = None
+    if order_number:
+        success_order = _order_print_queryset().filter(order_number=order_number).first()
+        if success_order is not None:
+            _attach_order_payment_state(success_order)
+
+    return {
+        "success_order": success_order,
+        "recent_orders": _recent_orders(limit=6),
+        "live_order_number": order_number,
+        "backoffice_live_url": _build_live_url("backoffice_order_create_live", {"order": order_number}),
+        "backoffice_live_ws_path": "/ws/backoffice/orders/",
+        **_payment_ui_context(),
+        **_dashboard_metrics(menu_items),
+    }
+
+
+def _build_backoffice_kitchen_live_context(*, menu_items=None):
+    if menu_items is None:
+        _categories, menu_items = _public_menu()
+
+    active_orders = _active_kitchen_orders()
+    completed_orders = _completed_kitchen_orders(limit=6)
+    return {
+        "active_orders": active_orders,
+        "completed_orders": completed_orders,
+        "pending_payment_count": sum(
+            1 for order in active_orders if order.payment_status == CustomerOrder.PaymentStatus.PENDING
+        ),
+        "preparing_count": sum(1 for order in active_orders if order.status == CustomerOrder.Status.PREPARING),
+        "backoffice_live_url": reverse("backoffice_kitchen_live"),
+        "backoffice_live_ws_path": "/ws/backoffice/kitchen/",
+        **_payment_ui_context(),
+        **_dashboard_metrics(menu_items),
+    }
+
+
+def _render_backoffice_order_create_live_payload(request, *, menu_items=None):
+    context = {
+        "project_name": settings.PROJECT_NAME,
+        **_build_backoffice_order_create_live_context(request, menu_items=menu_items),
+        **_staff_ui_context(request),
+    }
+    return {
+        "metrics": render_to_string(
+            "core/partials/backoffice_order_metrics.html",
+            context,
+            request=request,
+        ),
+        "success_order": render_to_string(
+            "core/partials/backoffice_order_success.html",
+            context,
+            request=request,
+        ),
+        "recent_orders": render_to_string(
+            "core/partials/backoffice_recent_orders.html",
+            context,
+            request=request,
+        ),
+    }
+
+
+def _render_backoffice_kitchen_live_payload(request, *, menu_items=None):
+    context = {
+        "project_name": settings.PROJECT_NAME,
+        **_build_backoffice_kitchen_live_context(menu_items=menu_items),
+        **_staff_ui_context(request),
+    }
+    return {
+        "metrics": render_to_string(
+            "core/partials/backoffice_kitchen_metrics.html",
+            context,
+            request=request,
+        ),
+        "active_orders": render_to_string(
+            "core/partials/backoffice_kitchen_active_orders.html",
+            context,
+            request=request,
+        ),
+        "completed_orders": render_to_string(
+            "core/partials/backoffice_kitchen_completed_orders.html",
+            context,
+            request=request,
+        ),
+    }
+
+
+def _build_backoffice_overview_live_context(request, *, menu_items=None):
+    if menu_items is None:
+        categories, menu_items = _public_menu()
+    else:
+        categories, _menu_items = _public_menu()
+    inventory_snapshot = _inventory_snapshot(limit=4)
+    active_shifts = list(_active_shift_sessions())
+    active_shift_analytics = _build_active_shift_analytics(active_shifts)
+    return {
+        "categories_count": len(categories),
+        "recent_orders": _recent_orders(limit=5),
+        "recent_action_logs": _recent_action_logs(limit=6),
+        "recent_movements": inventory_snapshot["recent_movements"][:6],
+        "low_stock_ingredients": inventory_snapshot["low_stock_ingredients"][:5],
+        "expiring_batches": inventory_snapshot["expiring_batches"][:5],
+        "active_shift_sessions": active_shifts,
+        "active_shift_summary": _build_shift_open_summary(active_shifts),
+        "active_shift_analytics": active_shift_analytics,
+        "backoffice_live_url": reverse("backoffice_live"),
+        "backoffice_live_ws_path": "/ws/backoffice/overview/",
+        **_dashboard_metrics(menu_items),
+    }
+
+
+def _build_backoffice_reports_live_context(request, *, menu_items=None):
+    if menu_items is None:
+        _categories, menu_items = _public_menu()
+
+    (
+        report_filter_form,
+        date_from,
+        date_to,
+        selected_source,
+        selected_payment_method,
+        selected_payment_scope,
+    ) = _resolve_report_period(request)
+    report_data = _build_reports(
+        date_from,
+        date_to,
+        source=selected_source,
+        payment_method=selected_payment_method,
+        payment_scope=selected_payment_scope,
+    )
+    report_filter_summary = _build_report_filter_summary(
+        selected_source,
+        selected_payment_method,
+        selected_payment_scope,
+    )
+    live_query = request.GET.copy()
+    live_query.pop("export", None)
+    return {
+        "report_filter_form": report_filter_form,
+        "date_from": date_from,
+        "date_to": date_to,
+        "selected_source": selected_source,
+        "selected_payment_method": selected_payment_method,
+        "selected_payment_scope": selected_payment_scope,
+        "report_filter_summary": report_filter_summary,
+        "report_presets": _build_report_presets(
+            date_from,
+            date_to,
+            source=selected_source,
+            payment_method=selected_payment_method,
+            payment_scope=selected_payment_scope,
+        ),
+        "recent_action_logs": _recent_action_logs(limit=8),
+        "backoffice_live_url": _build_live_url("backoffice_reports_live", live_query),
+        "backoffice_live_ws_path": "/ws/backoffice/reports/",
+        **report_data,
+        **_dashboard_metrics(menu_items),
+    }
