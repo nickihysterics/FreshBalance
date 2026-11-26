@@ -378,3 +378,355 @@ class Command(BaseCommand):
             "suppliers": suppliers,
             "active_batches": active_batches,
         }
+
+    def _seed_order_history(self, refs):
+        start_day = self.today - timedelta(days=self.months * 30 - 1)
+        orders_by_day = defaultdict(list)
+        for day_index in range((self.today - start_day).days):
+            day = start_day + timedelta(days=day_index)
+            count = 3 + self.random.randint(0, 2) + (1 if day.weekday() >= 5 else 0)
+            for slot in range(count):
+                order, kind = self._create_historical_order(refs, day, slot)
+                orders_by_day[day].append(order)
+                if kind in {"split_paid_completed", "partial_refund_completed"}:
+                    self.current_orders.setdefault("notable_history", []).append(order)
+
+        for label, spec in self._today_order_specs(refs).items():
+            order = self._create_today_order(refs, label, spec)
+            orders_by_day[self.today].append(order)
+            self.current_orders[label] = order
+
+        return orders_by_day
+
+    def _today_order_specs(self, refs):
+        return {
+            "public_queue": {
+                "source": CustomerOrder.Source.WEBSITE,
+                "items": [("Berry Charge Smoothie", 1), ("Protein Oat Bowl", 1)],
+                "flow": "queue",
+                "created": self._aware_dt(self.today, 9, 10),
+            },
+            "desk_partial_payment": {
+                "source": CustomerOrder.Source.BACKOFFICE,
+                "items": [("Peanut Banana Bowl", 1), ("Cocoa Protein Shake", 1)],
+                "flow": "partial_payment",
+                "created": self._aware_dt(self.today, 9, 25),
+            },
+            "kitchen_preparing": {
+                "source": CustomerOrder.Source.BACKOFFICE,
+                "items": [("Green Power Smoothie", 2)],
+                "flow": "preparing",
+                "created": self._aware_dt(self.today, 10, 5),
+            },
+            "kitchen_ready": {
+                "source": CustomerOrder.Source.BACKOFFICE,
+                "items": [("Protein Oat Bowl", 1), ("Berry Charge Smoothie", 1)],
+                "flow": "ready",
+                "created": self._aware_dt(self.today, 11, 20),
+            },
+            "completed_split": {
+                "source": CustomerOrder.Source.BACKOFFICE,
+                "items": [("Cocoa Protein Shake", 1), ("Peanut Banana Bowl", 1)],
+                "flow": "split_paid_completed",
+                "created": self._aware_dt(self.today, 12, 0),
+            },
+            "completed_partial_refund": {
+                "source": CustomerOrder.Source.BACKOFFICE,
+                "items": [("Green Power Smoothie", 2)],
+                "flow": "partial_refund_completed",
+                "created": self._aware_dt(self.today, 13, 10),
+            },
+            "cancelled_paid": {
+                "source": CustomerOrder.Source.BACKOFFICE,
+                "items": [("Mango Recovery Shake", 1)],
+                "flow": "cancelled_refunded",
+                "created": self._aware_dt(self.today, 14, 5),
+            },
+        }
+
+    def _create_historical_order(self, refs, day, slot):
+        source = (
+            CustomerOrder.Source.WEBSITE
+            if self.random.random() < 0.28
+            else CustomerOrder.Source.BACKOFFICE
+        )
+        kind_pool = [
+            ("completed_paid", 58),
+            ("website_completed", 17),
+            ("cancelled_unpaid", 7),
+            ("cancelled_refunded", 4),
+            ("refunded_completed", 4),
+            ("split_paid_completed", 5),
+            ("partial_refund_completed", 5),
+        ]
+        if source == CustomerOrder.Source.WEBSITE:
+            flow = "website_completed"
+        else:
+            choices, weights = zip(*kind_pool)
+            flow = self.random.choices(choices, weights=weights, k=1)[0]
+
+        items = self._pick_menu_items(refs, minimum=1, maximum=2)
+        created_at = self._aware_dt(day, 8 + (slot % 10), self.random.choice([5, 15, 25, 35, 45]))
+        order = self._run_order_flow(refs, source=source, items=items, flow=flow, created_at=created_at)
+        return order, flow
+
+    def _create_today_order(self, refs, label, spec):
+        return self._run_order_flow(
+            refs,
+            source=spec["source"],
+            items=spec["items"],
+            flow=spec["flow"],
+            created_at=spec["created"],
+            customer_prefix=label.replace("_", " ").title(),
+        )
+
+    def _pick_menu_items(self, refs, *, minimum=1, maximum=2):
+        menu_pool = [
+            "Green Power Smoothie",
+            "Berry Charge Smoothie",
+            "Protein Oat Bowl",
+            "Peanut Banana Bowl",
+            "Cocoa Protein Shake",
+            "Mango Recovery Shake",
+        ]
+        count = self.random.randint(minimum, maximum)
+        item_names = self.random.sample(menu_pool, count)
+        result = []
+        for name in item_names:
+            result.append((name, 1 + (1 if self.random.random() < 0.35 else 0)))
+        return result
+
+    def _run_order_flow(self, refs, *, source, items, flow, created_at, customer_prefix="Гость"):
+        waiter = refs["users"]["waiter"]
+        manager = refs["users"]["manager"]
+        barista = refs["users"]["barista"]
+        menu_items = refs["menu_items"]
+        selected_items = [(menu_items[name], quantity) for name, quantity in items]
+
+        customer_name = f"{customer_prefix} {self.random.randint(11, 98)}"
+        phone = f"+7900{self.random.randint(1000000, 9999999)}"
+        comment = self.random.choice(
+            [
+                "",
+                "Без трубочки",
+                "Подать без сахара",
+                "Упаковать навынос",
+                "Сначала шейк, потом боул",
+            ]
+        )
+
+        if source == CustomerOrder.Source.WEBSITE:
+            order = create_public_order(
+                {
+                    "customer_name": customer_name,
+                    "phone": phone,
+                    "comment": comment,
+                },
+                selected_items,
+            )
+        else:
+            order = create_backoffice_order(
+                {
+                    "customer_name": customer_name,
+                    "phone": phone,
+                    "comment": comment,
+                    "mark_as_paid": False,
+                    "payment_method": "",
+                },
+                selected_items,
+                actor=waiter,
+            )
+
+        payments = []
+        final_time = created_at
+        payment_cursor = created_at + timedelta(minutes=5)
+        prep_time = created_at + timedelta(minutes=12)
+        ready_time = created_at + timedelta(minutes=20)
+        completed_time = created_at + timedelta(minutes=28)
+        cancellation_time = created_at + timedelta(minutes=14)
+        refund_time = created_at + timedelta(minutes=40)
+
+        if flow in {"completed_paid", "website_completed", "preparing", "ready"}:
+            if order.payment_status != CustomerOrder.PaymentStatus.PAID:
+                payments.append(
+                    process_order_payment(
+                        order,
+                        payment_method=self.random.choice(
+                            [
+                                CustomerOrder.PaymentMethod.CASH,
+                                CustomerOrder.PaymentMethod.CARD,
+                                CustomerOrder.PaymentMethod.SBP,
+                            ]
+                        ),
+                        actor=waiter,
+                    )
+                )
+            if flow in {"completed_paid", "website_completed", "preparing", "ready"}:
+                transition_order_status(order, CustomerOrder.Status.PREPARING, actor=barista)
+                final_time = prep_time
+            if flow in {"completed_paid", "website_completed", "ready"}:
+                transition_order_status(order, CustomerOrder.Status.READY, actor=barista)
+                final_time = ready_time
+            if flow in {"completed_paid", "website_completed"}:
+                transition_order_status(order, CustomerOrder.Status.COMPLETED, actor=barista)
+                final_time = completed_time
+
+        elif flow == "partial_payment":
+            payments.append(
+                process_order_payment(
+                    order,
+                    payment_method=CustomerOrder.PaymentMethod.CASH,
+                    amount=Decimal("160.00"),
+                    actor=waiter,
+                    note="Часть оплаты на стойке.",
+                )
+            )
+            final_time = payment_cursor
+
+        elif flow == "split_paid_completed":
+            first_amount = (order.total_amount / Decimal("2")).quantize(Decimal("0.01"))
+            payments.append(
+                process_order_payment(
+                    order,
+                    payment_method=CustomerOrder.PaymentMethod.CASH,
+                    amount=first_amount,
+                    actor=waiter,
+                    note="Первая часть оплаты.",
+                )
+            )
+            payments.append(
+                process_order_payment(
+                    order,
+                    payment_method=CustomerOrder.PaymentMethod.CARD,
+                    amount=order.total_amount - first_amount,
+                    actor=waiter,
+                    note="Вторая часть оплаты.",
+                )
+            )
+            transition_order_status(order, CustomerOrder.Status.PREPARING, actor=barista)
+            transition_order_status(order, CustomerOrder.Status.READY, actor=barista)
+            transition_order_status(order, CustomerOrder.Status.COMPLETED, actor=barista)
+            final_time = completed_time
+
+        elif flow == "cancelled_unpaid":
+            cancel_order(order, actor=manager)
+            final_time = cancellation_time
+
+        elif flow == "cancelled_refunded":
+            payments.append(
+                process_order_payment(
+                    order,
+                    payment_method=self.random.choice(
+                        [
+                            CustomerOrder.PaymentMethod.CARD,
+                            CustomerOrder.PaymentMethod.SBP,
+                        ]
+                    ),
+                    actor=waiter,
+                )
+            )
+            cancel_order(order, actor=manager)
+            final_time = cancellation_time
+
+        elif flow == "refunded_completed":
+            payments.append(
+                process_order_payment(
+                    order,
+                    payment_method=self.random.choice(
+                        [
+                            CustomerOrder.PaymentMethod.CASH,
+                            CustomerOrder.PaymentMethod.CARD,
+                            CustomerOrder.PaymentMethod.SBP,
+                        ]
+                    ),
+                    actor=waiter,
+                )
+            )
+            transition_order_status(order, CustomerOrder.Status.PREPARING, actor=barista)
+            transition_order_status(order, CustomerOrder.Status.READY, actor=barista)
+            transition_order_status(order, CustomerOrder.Status.COMPLETED, actor=barista)
+            refund_order(order, actor=manager, note="Исторический полный возврат для демо.")
+            final_time = refund_time
+
+        elif flow == "partial_refund_completed":
+            payments.append(
+                process_order_payment(
+                    order,
+                    payment_method=self.random.choice(
+                        [
+                            CustomerOrder.PaymentMethod.CARD,
+                            CustomerOrder.PaymentMethod.SBP,
+                        ]
+                    ),
+                    actor=waiter,
+                )
+            )
+            transition_order_status(order, CustomerOrder.Status.PREPARING, actor=barista)
+            transition_order_status(order, CustomerOrder.Status.READY, actor=barista)
+            transition_order_status(order, CustomerOrder.Status.COMPLETED, actor=barista)
+            order_item = order.items.order_by("id").first()
+            refund_quantity = 1 if order_item.quantity == 1 else min(1, order_item.active_quantity)
+            refund_order_item(
+                order_item,
+                quantity=refund_quantity,
+                actor=manager,
+                external_reference=f"refund-demo-{order.pk}",
+                note="Демо-частичный возврат.",
+            )
+            final_time = refund_time
+
+        elif flow == "queue":
+            final_time = payment_cursor
+
+        else:
+            raise ValueError(f"Unknown flow: {flow}")
+
+        self._backdate_order(order, created_at=created_at, final_time=final_time)
+        return order
+
+    def _backdate_order(self, order, *, created_at, final_time):
+        payments = list(order.payments.order_by("id"))
+        charges = [payment for payment in payments if payment.is_charge]
+        refunds = [payment for payment in payments if payment.is_refund]
+        charge_times = [created_at + timedelta(minutes=5 + index * 7) for index, _ in enumerate(charges)]
+        refund_times = [final_time if refunds else None]
+
+        for index, payment in enumerate(charges):
+            processed_at = charge_times[index]
+            self._update_instance(
+                payment,
+                processed_at=processed_at,
+                created_at=processed_at,
+                number=self._payment_number(payment, processed_at),
+            )
+        for index, payment in enumerate(refunds):
+            processed_at = final_time + timedelta(minutes=index)
+            self._update_instance(
+                payment,
+                processed_at=processed_at,
+                created_at=processed_at,
+                number=self._payment_number(payment, processed_at),
+            )
+
+        movement_times = {
+            StockMovement.MovementType.PRODUCTION: created_at + timedelta(minutes=1),
+            StockMovement.MovementType.ORDER_RETURN: final_time,
+        }
+        for movement in order.stock_movements.all():
+            target_time = movement_times.get(movement.movement_type, created_at + timedelta(minutes=1))
+            self._update_instance(movement, created_at=target_time)
+
+        paid_at = charge_times[-1] if charges and order.payment_status in {
+            CustomerOrder.PaymentStatus.PAID,
+            CustomerOrder.PaymentStatus.REFUNDED,
+        } else None
+        refunded_at = final_time if refunds and order.payment_status == CustomerOrder.PaymentStatus.REFUNDED else None
+
+        self._update_instance(
+            order,
+            order_number=self._order_number(order, created_at),
+            created_at=created_at,
+            updated_at=final_time,
+            paid_at=paid_at,
+            refunded_at=refunded_at,
+        )
