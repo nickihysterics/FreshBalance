@@ -2241,3 +2241,432 @@ class BackofficeFlowTests(TestCase):
             await communicator.disconnect()
 
         async_to_sync(scenario)()
+
+    def test_backoffice_alert_acknowledgement_hides_alert_only_for_current_user(self):
+        banana_batch = self.banana.batches.first()
+        banana_batch.quantity_remaining = Decimal("0.00")
+        banana_batch.save(update_fields=["quantity_remaining"])
+
+        self.client.force_login(self.manager)
+        response = self.client.get(reverse("backoffice_inventory"))
+        self.assertContains(response, "Критический остаток ингредиентов")
+
+        ack_response = self.client.post(
+            reverse("backoffice_notification_acknowledge"),
+            {
+                "alert_key": "critical_stock",
+                "fingerprint": f"ingredient:{self.banana.pk}",
+            },
+        )
+
+        self.assertEqual(ack_response.status_code, 200)
+        self.assertTrue(ack_response.json()["ok"])
+        self.assertNotIn("Критический остаток ингредиентов", ack_response.json()["fragment"])
+        self.assertTrue(
+            BackofficeAlertAcknowledgement.objects.filter(
+                user=self.manager,
+                alert_key="critical_stock",
+                fingerprint=f"ingredient:{self.banana.pk}",
+            ).exists()
+        )
+
+        response_after = self.client.get(reverse("backoffice_inventory"))
+        self.assertNotContains(response_after, "Критический остаток ингредиентов")
+
+        self.client.force_login(self.director)
+        director_response = self.client.get(reverse("backoffice_inventory"))
+        self.assertContains(director_response, "Критический остаток ингредиентов")
+
+    def test_backoffice_notifications_center_page_shows_current_hidden_and_history(self):
+        banana_batch = self.banana.batches.first()
+        banana_batch.quantity_remaining = Decimal("0.00")
+        banana_batch.save(update_fields=["quantity_remaining"])
+        BackofficeAlertAcknowledgement.objects.create(
+            user=self.manager,
+            alert_key="critical_stock",
+            fingerprint=f"ingredient:{self.banana.pk}",
+        )
+        BackofficeAlertAcknowledgement.objects.create(
+            user=self.manager,
+            alert_key="critical_stock",
+            fingerprint="ingredient:999",
+        )
+
+        self.client.force_login(self.manager)
+        response = self.client.get(reverse("backoffice_notifications"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Центр уведомлений")
+        self.assertContains(response, "Скрытые до изменения")
+        self.assertContains(response, "История квитирования")
+        self.assertContains(response, "Критический остаток ингредиентов")
+        self.assertContains(response, "Этот тип сигнала возникал 2 раз.")
+
+    def test_backoffice_notifications_center_filters_search_and_severity(self):
+        banana_batch = self.banana.batches.first()
+        banana_batch.quantity_remaining = Decimal("0.00")
+        banana_batch.save(update_fields=["quantity_remaining"])
+        yogurt_batch = self.yogurt.batches.first()
+        yogurt_batch.expires_at = timezone.localdate() - timedelta(days=1)
+        yogurt_batch.save(update_fields=["expires_at"])
+        self._create_active_shift(started_at=timezone.now() - timedelta(hours=17))
+
+        self.client.force_login(self.manager)
+        search_response = self.client.get(
+            reverse("backoffice_notifications"),
+            {"query": "просроченные партии"},
+        )
+
+        self.assertEqual(search_response.status_code, 200)
+        self.assertContains(search_response, "Есть просроченные партии")
+        self.assertEqual(
+            [alert["key"] for alert in search_response.context["current_alerts"]],
+            ["expired_batches"],
+        )
+        self.assertEqual(search_response.context["notifications_summary"]["current_count"], 1)
+        self.assertContains(search_response, 'value="просроченные партии"', html=False)
+
+        severity_response = self.client.get(
+            reverse("backoffice_notifications"),
+            {"severity": "warning"},
+        )
+
+        self.assertEqual(severity_response.status_code, 200)
+        self.assertContains(severity_response, "Открытые смены висят слишком долго")
+        self.assertEqual(
+            [alert["key"] for alert in severity_response.context["current_alerts"]],
+            ["stale_shifts"],
+        )
+        self.assertEqual(severity_response.context["notifications_summary"]["current_count"], 1)
+
+    def test_backoffice_notifications_center_live_endpoint_returns_fragments(self):
+        banana_batch = self.banana.batches.first()
+        banana_batch.quantity_remaining = Decimal("0.00")
+        banana_batch.save(update_fields=["quantity_remaining"])
+        BackofficeAlertAcknowledgement.objects.create(
+            user=self.manager,
+            alert_key="critical_stock",
+            fingerprint=f"ingredient:{self.banana.pk}",
+        )
+
+        self.client.force_login(self.manager)
+        response = self.client.get(reverse("backoffice_notifications_center_live"))
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertTrue(payload["ok"])
+        self.assertIn("summary", payload["fragments"])
+        self.assertIn("current", payload["fragments"])
+        self.assertIn("history", payload["fragments"])
+        self.assertIn("Активные сигналы", payload["fragments"]["summary"])
+        self.assertIn("Скрытые до изменения", payload["fragments"]["current"])
+        self.assertIn("История квитирования", payload["fragments"]["history"])
+
+    def test_backoffice_notifications_center_live_endpoint_respects_filters(self):
+        banana_batch = self.banana.batches.first()
+        banana_batch.quantity_remaining = Decimal("0.00")
+        banana_batch.save(update_fields=["quantity_remaining"])
+        yogurt_batch = self.yogurt.batches.first()
+        yogurt_batch.expires_at = timezone.localdate() - timedelta(days=1)
+        yogurt_batch.save(update_fields=["expires_at"])
+
+        self.client.force_login(self.manager)
+        response = self.client.get(
+            reverse("backoffice_notifications_center_live"),
+            {"query": "просроченные"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertTrue(payload["ok"])
+        self.assertIn("Есть просроченные партии", payload["fragments"]["current"])
+        self.assertNotIn("Критический остаток ингредиентов", payload["fragments"]["current"])
+
+    def test_backoffice_notifications_center_exports_filtered_csv(self):
+        banana_batch = self.banana.batches.first()
+        banana_batch.quantity_remaining = Decimal("0.00")
+        banana_batch.save(update_fields=["quantity_remaining"])
+        BackofficeAlertAcknowledgement.objects.create(
+            user=self.manager,
+            alert_key="critical_stock",
+            fingerprint=f"ingredient:{self.banana.pk}",
+        )
+        BackofficeAlertAcknowledgement.objects.create(
+            user=self.manager,
+            alert_key="critical_stock",
+            fingerprint="ingredient:999",
+        )
+
+        self.client.force_login(self.manager)
+        response = self.client.get(
+            reverse("backoffice_notifications"),
+            {
+                "query": "критический",
+                "history_state": "active",
+                "export": "csv",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "text/csv; charset=utf-8")
+        content = response.content.decode("utf-8-sig")
+        self.assertIn("Фильтры", content)
+        self.assertIn("Критический остаток ингредиентов", content)
+        self.assertIn(f"ingredient:{self.banana.pk}", content)
+        self.assertNotIn("ingredient:999", content)
+        self.assertIn("Сигнал еще активен", content)
+
+    def test_backoffice_notifications_center_saves_and_renders_filter_preset(self):
+        self.client.force_login(self.manager)
+
+        response = self.client.post(
+            reverse("backoffice_notification_preset_save"),
+            {
+                "name": "Просрочка",
+                "query": "просроченные",
+                "severity": "urgent",
+                "history_state": "",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, f"{reverse('backoffice_notifications')}?query=%D0%BF%D1%80%D0%BE%D1%81%D1%80%D0%BE%D1%87%D0%B5%D0%BD%D0%BD%D1%8B%D0%B5&severity=urgent")
+        preset = BackofficeNotificationPreset.objects.get(user=self.manager, name="Просрочка")
+        self.assertEqual(preset.query, "просроченные")
+        self.assertEqual(preset.severity, "urgent")
+
+        page_response = self.client.get(reverse("backoffice_notifications"), {"query": "просроченные", "severity": "urgent"})
+
+        self.assertEqual(page_response.status_code, 200)
+        self.assertContains(page_response, "Просрочка")
+        self.assertTrue(page_response.context["notification_presets"][0]["is_active"])
+
+    def test_backoffice_notification_preset_delete_removes_only_current_users_preset(self):
+        preset = BackofficeNotificationPreset.objects.create(
+            user=self.manager,
+            name="Управляющий",
+            query="критический",
+            severity="urgent",
+        )
+        BackofficeNotificationPreset.objects.create(
+            user=self.director,
+            name="Директор",
+            query="смена",
+            severity="warning",
+        )
+
+        self.client.force_login(self.manager)
+        response = self.client.post(
+            reverse("backoffice_notification_preset_delete", args=[preset.pk]),
+            {
+                "query": "критический",
+                "severity": "urgent",
+                "history_state": "",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(
+            BackofficeNotificationPreset.objects.filter(user=self.manager, name="Управляющий").exists()
+        )
+        self.assertTrue(
+            BackofficeNotificationPreset.objects.filter(user=self.director, name="Директор").exists()
+        )
+
+    def test_backoffice_notifications_acknowledge_filtered_hides_only_matching_alerts(self):
+        banana_batch = self.banana.batches.first()
+        banana_batch.quantity_remaining = Decimal("0.00")
+        banana_batch.save(update_fields=["quantity_remaining"])
+        yogurt_batch = self.yogurt.batches.first()
+        yogurt_batch.expires_at = timezone.localdate() - timedelta(days=1)
+        yogurt_batch.save(update_fields=["expires_at"])
+
+        self.client.force_login(self.manager)
+        response = self.client.post(
+            reverse("backoffice_notifications_acknowledge_filtered"),
+            {
+                "query": "просроченные",
+                "severity": "urgent",
+                "history_state": "",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(
+            BackofficeAlertAcknowledgement.objects.filter(
+                user=self.manager,
+                alert_key="expired_batches",
+                fingerprint=f"batch:{yogurt_batch.pk}",
+            ).exists()
+        )
+        self.assertFalse(
+            BackofficeAlertAcknowledgement.objects.filter(
+                user=self.manager,
+                alert_key="critical_stock",
+            ).exists()
+        )
+
+    def test_procurement_page_creates_supplier_and_purchase_order(self):
+        self.client.force_login(self.manager)
+
+        supplier_response = self.client.post(
+            reverse("backoffice_procurement"),
+            {
+                "procurement_action": "create_supplier",
+                "supplier-name": "Fresh Vendor",
+                "supplier-contact_name": "Ирина",
+                "supplier-phone": "+7 999 100-20-30",
+                "supplier-email": "fresh@example.com",
+                "supplier-lead_time_days": "2",
+                "supplier-notes": "Пробная поставка",
+            },
+        )
+
+        self.assertEqual(supplier_response.status_code, 302)
+        supplier = Supplier.objects.get(name="Fresh Vendor")
+
+        order_response = self.client.post(
+            reverse("backoffice_procurement"),
+            {
+                "procurement_action": "create_order",
+                "purchase-supplier": supplier.pk,
+                "purchase-expected_for": (timezone.localdate() + timedelta(days=2)).isoformat(),
+                "purchase-comment": "Пополнить бананы и йогурт",
+                f"purchase-ingredient_{self.banana.pk}": "300.00",
+                f"purchase-ingredient_{self.yogurt.pk}": "400.00",
+            },
+        )
+
+        self.assertEqual(order_response.status_code, 302)
+        purchase_order = PurchaseOrder.objects.get(supplier=supplier)
+        self.assertEqual(purchase_order.status, PurchaseOrder.Status.PENDING)
+        self.assertEqual(purchase_order.positions_count, 2)
+        self.assertTrue(
+            ActionLog.objects.filter(
+                action_type=ActionLog.ActionType.PURCHASE_ORDER_CREATED,
+                target_id=purchase_order.pk,
+            ).exists()
+        )
+
+    def test_procurement_page_filters_ingredients_by_selected_supplier(self):
+        fruit_supplier = Supplier.objects.create(name="Fruit Vendor", lead_time_days=1)
+        dairy_supplier = Supplier.objects.create(name="Dairy Vendor", lead_time_days=2)
+        self.banana.preferred_supplier = fruit_supplier
+        self.banana.save(update_fields=["preferred_supplier"])
+        self.yogurt.preferred_supplier = dairy_supplier
+        self.yogurt.save(update_fields=["preferred_supplier"])
+
+        self.client.force_login(self.manager)
+        response = self.client.get(
+            reverse("backoffice_procurement"),
+            {"supplier": fruit_supplier.pk},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Форма отфильтрована по поставщику")
+        self.assertContains(response, "Банан")
+        self.assertNotContains(response, "Йогурт")
+
+    def test_procurement_page_exports_csv_with_supplier_filter(self):
+        fruit_supplier = Supplier.objects.create(name="Fruit Vendor", lead_time_days=1)
+        dairy_supplier = Supplier.objects.create(name="Dairy Vendor", lead_time_days=2)
+        self.banana.preferred_supplier = fruit_supplier
+        self.banana.save(update_fields=["preferred_supplier"])
+        self.yogurt.preferred_supplier = dairy_supplier
+        self.yogurt.save(update_fields=["preferred_supplier"])
+        purchase_order = PurchaseOrder.objects.create(
+            supplier=fruit_supplier,
+            created_by=self.manager,
+        )
+        purchase_order.items.create(ingredient=self.banana, quantity=Decimal("220.00"))
+
+        self.client.force_login(self.manager)
+        response = self.client.get(
+            reverse("backoffice_procurement"),
+            {
+                "supplier": fruit_supplier.pk,
+                "export": "csv",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "text/csv; charset=utf-8")
+        content = response.content.decode("utf-8-sig")
+        self.assertIn("Сводка", content)
+        self.assertIn("Fruit Vendor", content)
+        self.assertIn(purchase_order.number, content)
+        self.assertNotIn("Dairy Vendor", content)
+
+    def test_backoffice_procurement_live_endpoint_returns_fragments(self):
+        supplier = Supplier.objects.create(name="Fresh Vendor", lead_time_days=2)
+        self.banana.preferred_supplier = supplier
+        self.banana.min_stock_level = Decimal("1200.00")
+        self.banana.save(update_fields=["preferred_supplier", "min_stock_level"])
+        purchase_order = PurchaseOrder.objects.create(
+            supplier=supplier,
+            created_by=self.manager,
+            expected_for=timezone.localdate() + timedelta(days=2),
+        )
+        PurchaseOrderItem.objects.create(
+            purchase_order=purchase_order,
+            ingredient=self.banana,
+            quantity=Decimal("250.00"),
+        )
+
+        self.client.force_login(self.manager)
+        response = self.client.get(
+            reverse("backoffice_procurement_live"),
+            {
+                "supplier": supplier.pk,
+                "po": purchase_order.number,
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertTrue(payload["ok"])
+        self.assertIn("metrics", payload["fragments"])
+        self.assertIn("success_purchase_order", payload["fragments"])
+        self.assertIn("planning", payload["fragments"])
+        self.assertIn("recent_purchase_orders", payload["fragments"])
+        self.assertIn("side_panels", payload["fragments"])
+        self.assertIn("Поставщики", payload["fragments"]["metrics"])
+        self.assertIn(purchase_order.number, payload["fragments"]["success_purchase_order"])
+        self.assertIn(supplier.name, payload["fragments"]["success_purchase_order"])
+        self.assertIn("План пополнения по поставщикам", payload["fragments"]["planning"])
+        self.assertIn("Последние заказы поставщикам", payload["fragments"]["recent_purchase_orders"])
+        self.assertIn("Что нужно пополнить", payload["fragments"]["side_panels"])
+
+    def test_receiving_purchase_order_creates_stock_batches(self):
+        supplier = Supplier.objects.create(name="Morning Supply", lead_time_days=1)
+        purchase_order = PurchaseOrder.objects.create(
+            supplier=supplier,
+            created_by=self.manager,
+        )
+        purchase_order.items.create(ingredient=self.banana, quantity=Decimal("250.00"))
+
+        self.client.force_login(self.manager)
+        response = self.client.post(
+            reverse("backoffice_procurement"),
+            {
+                "procurement_action": "receive_order",
+                "purchase_order_id": purchase_order.pk,
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        purchase_order.refresh_from_db()
+        self.assertEqual(purchase_order.status, PurchaseOrder.Status.RECEIVED)
+        self.assertTrue(
+            StockBatch.objects.filter(
+                ingredient=self.banana,
+                supplier="Morning Supply",
+                batch_code__startswith=purchase_order.number,
+            ).exists()
+        )
+        self.assertTrue(
+            ActionLog.objects.filter(
+                action_type=ActionLog.ActionType.PURCHASE_ORDER_RECEIVED,
+                target_id=purchase_order.pk,
+            ).exists()
+        )
