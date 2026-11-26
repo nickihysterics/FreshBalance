@@ -1,0 +1,75 @@
+<section class="grid gap-6 xl:grid-cols-[1.05fr_0.95fr]">
+  <section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
+    <h2 class="text-2xl font-semibold text-ink-900">Последние движения склада</h2>
+    <div class="mt-5 space-y-3">
+      {% for movement in recent_movements %}
+        <article class="rounded-3xl border border-stone-200/70 bg-stone-50/80 p-4">
+          <div class="flex items-center justify-between gap-3">
+            <h3 class="text-base font-semibold text-ink-900">{{ movement.ingredient.name }}</h3>
+            <span class="rounded-full bg-white px-3 py-1 text-xs font-semibold uppercase tracking-[0.12em] text-stone-500">
+              {{ movement.created_at|date:"d.m.Y H:i" }}
+            </span>
+          </div>
+          <p class="mt-2 text-sm text-stone-700">
+            {{ movement.get_movement_type_display }} {{ movement.quantity }} {{ movement.ingredient.get_unit_display }}
+          </p>
+          <p class="mt-1 text-xs text-stone-500">
+            {% if movement.batch and movement.batch.batch_code %}{{ movement.batch.batch_code }}{% else %}без кода партии{% endif %}
+            {% if movement.created_by %} • {{ movement.created_by.get_username }}{% endif %}
+            {% if movement.order %} • {{ movement.order.order_number }}{% endif %}
+          </p>
+        </article>
+      {% empty %}
+        <p class="rounded-3xl border border-dashed border-stone-300 px-4 py-5 text-sm text-stone-600">
+          Движений пока нет.
+        </p>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
+    <h2 class="text-2xl font-semibold text-ink-900">Журнал действий и стоп-лист</h2>
+    <div class="mt-5 space-y-3">
+      {% for entry in recent_action_logs %}
+        <article class="rounded-3xl border border-stone-200/70 bg-stone-50/80 p-4">
+          <div class="flex items-center justify-between gap-3">
+            <h3 class="text-base font-semibold text-ink-900">{{ entry.get_action_type_display }}</h3>
+            <span class="rounded-full bg-white px-3 py-1 text-xs font-semibold uppercase tracking-[0.12em] text-stone-500">
+              {{ entry.created_at|date:"d.m H:i" }}
+            </span>
+          </div>
+          <p class="mt-2 text-sm text-stone-700">{{ entry.description }}</p>
+          <p class="mt-1 text-xs text-stone-500">
+            {% if entry.actor_name %}{{ entry.actor_name }}{% if entry.actor_role %} • {{ entry.actor_role }}{% endif %}{% else %}Системное событие{% endif %}
+          </p>
+        </article>
+      {% empty %}
+        <p class="rounded-3xl border border-dashed border-stone-300 px-4 py-5 text-sm text-stone-600">
+          Журнал действий пока пуст.
+        </p>
+      {% endfor %}
+    </div>
+
+    <div class="mt-5 space-y-3">
+      {% for item in stop_list_items %}
+        <article class="rounded-3xl border border-accent-500/20 bg-accent-500/10 p-4">
+          <h3 class="text-base font-semibold text-ink-900">{{ item.name }}</h3>
+          <div class="mt-2 space-y-2 text-sm text-stone-700">
+            {% for reason in item.stop_list_reason_labels %}
+              <p>{{ reason }}</p>
+            {% empty %}
+              <p>Позиция недоступна из-за нехватки ингредиентов или истекшего срока годности партии.</p>
+            {% endfor %}
+          </div>
+        </article>
+      {% empty %}
+        <p class="rounded-3xl border border-dashed border-stone-300 px-4 py-5 text-sm text-stone-600">
+          Сейчас все опубликованные позиции доступны к приготовлению.
+        </p>
+      {% endfor %}
+    </div>
+    <a href="{% url 'backoffice_menu' %}" class="mt-5 inline-flex rounded-full border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-stone-700 transition hover:border-brand-500 hover:text-brand-700">
+      Открыть карту меню и техкарты
+    </a>
+  </section>
+</section>

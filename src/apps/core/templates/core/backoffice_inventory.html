@@ -1,0 +1,219 @@
+{% extends "core/backoffice_base.html" %}
+
+{% block title %}FreshBalance | Склад{% endblock %}
+{% block backoffice_heading %}Склад, партии и стоп-лист{% endblock %}
+{% block backoffice_intro %}
+  Экран менеджера смены: приемка поставки, контроль минимальных остатков, партий с истекающим сроком и блюд, которые автоматически ушли в стоп-лист.
+{% endblock %}
+
+{% block backoffice_content %}
+<div data-backoffice-live-root data-live-url="{{ backoffice_live_url }}" data-ws-path="{{ backoffice_live_ws_path }}">
+  <section class="mt-6 rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
+    <div class="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+      <div>
+        <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Экспорт склада</p>
+        <h2 class="mt-2 text-2xl font-semibold text-ink-900">Выгрузка остатков, партий и стоп-листа</h2>
+        <p class="mt-2 max-w-2xl text-sm leading-6 text-stone-600">
+          Экспорт включает текущие остатки, дефицит, партии, список стоп-позиций и последние движения склада.
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <a href="?export=csv" class="rounded-2xl border border-stone-300 bg-white px-5 py-3 text-sm font-semibold uppercase tracking-[0.12em] text-stone-700 transition hover:border-brand-500 hover:text-brand-700">
+          CSV
+        </a>
+        <a href="?export=xlsx" class="rounded-2xl border border-stone-300 bg-white px-5 py-3 text-sm font-semibold uppercase tracking-[0.12em] text-stone-700 transition hover:border-brand-500 hover:text-brand-700">
+          XLSX
+        </a>
+        <span data-live-status class="rounded-full border border-brand-500/20 bg-brand-50 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-brand-700">
+          live sync
+        </span>
+      </div>
+    </div>
+  </section>
+
+  <div class="mt-6" data-inventory-metrics>
+    {% include "core/partials/backoffice_inventory_metrics.html" %}
+  </div>
+
+  <section class="mt-6 grid gap-6 xl:grid-cols-[0.9fr_1.1fr]">
+    <div class="space-y-6">
+      <section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
+        <h2 class="text-2xl font-semibold text-ink-900">Приемка новой партии</h2>
+        <form method="post" class="mt-5 space-y-4">
+          {% csrf_token %}
+          <input type="hidden" name="inventory_action" value="receipt">
+          {% if receipt_form.non_field_errors %}
+            <div class="rounded-3xl border border-red-300/40 bg-red-50 px-4 py-3 text-sm text-red-700">
+              {% for error in receipt_form.non_field_errors %}
+                <p>{{ error }}</p>
+              {% endfor %}
+            </div>
+          {% endif %}
+
+          {% for field in receipt_form %}
+            <div>
+              <label class="mb-2 block text-xs font-semibold uppercase tracking-[0.12em] text-stone-500" for="{{ field.id_for_label }}">
+                {{ field.label }}
+              </label>
+              {{ field }}
+              {% if field.errors %}
+                <div class="mt-2 text-sm text-red-600">
+                  {% for error in field.errors %}
+                    <p>{{ error }}</p>
+                  {% endfor %}
+                </div>
+              {% endif %}
+            </div>
+          {% endfor %}
+
+          <button type="submit" class="w-full rounded-2xl bg-brand-500 px-5 py-4 text-sm font-semibold uppercase tracking-[0.12em] text-white transition hover:bg-brand-700">
+            Оформить приход
+          </button>
+        </form>
+      </section>
+
+      <section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
+        <h2 class="text-2xl font-semibold text-ink-900">Ручное списание по причине</h2>
+        <form method="post" class="mt-5 space-y-4">
+          {% csrf_token %}
+          <input type="hidden" name="inventory_action" value="writeoff">
+          {% if writeoff_form.non_field_errors %}
+            <div class="rounded-3xl border border-red-300/40 bg-red-50 px-4 py-3 text-sm text-red-700">
+              {% for error in writeoff_form.non_field_errors %}
+                <p>{{ error }}</p>
+              {% endfor %}
+            </div>
+          {% endif %}
+
+          {% for field in writeoff_form %}
+            <div>
+              <label class="mb-2 block text-xs font-semibold uppercase tracking-[0.12em] text-stone-500" for="{{ field.id_for_label }}">
+                {{ field.label }}
+              </label>
+              {{ field }}
+              {% if field.errors %}
+                <div class="mt-2 text-sm text-red-600">
+                  {% for error in field.errors %}
+                    <p>{{ error }}</p>
+                  {% endfor %}
+                </div>
+              {% endif %}
+            </div>
+          {% endfor %}
+
+          <button type="submit" class="w-full rounded-2xl bg-accent-500 px-5 py-4 text-sm font-semibold uppercase tracking-[0.12em] text-ink-900 transition hover:bg-[#f0aa48]">
+            Выполнить списание
+          </button>
+        </form>
+      </section>
+    </div>
+
+    <div data-inventory-status-panels>
+      {% include "core/partials/backoffice_inventory_status_panels.html" %}
+    </div>
+  </section>
+
+  <div class="mt-6" data-inventory-bottom-panels>
+    {% include "core/partials/backoffice_inventory_bottom_panels.html" %}
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+  {{ block.super }}
+  <script>
+    (() => {
+      const root = document.querySelector("[data-backoffice-live-root]");
+      if (!root) return;
+      const liveUrl = root.dataset.liveUrl;
+      const wsPath = root.dataset.wsPath;
+      const statusNode = root.querySelector("[data-live-status]");
+      const fragmentTargets = {
+        metrics: root.querySelector("[data-inventory-metrics]"),
+        status_panels: root.querySelector("[data-inventory-status-panels]"),
+        bottom_panels: root.querySelector("[data-inventory-bottom-panels]"),
+      };
+      const protocol = window.location.protocol === "https:" ? "wss" : "ws";
+      const wsUrl = `${protocol}://${window.location.host}${wsPath}`;
+      let refreshInFlight = false;
+      let pollTimer = null;
+      let reconnectTimer = null;
+      let socket = null;
+      let intentionalClose = false;
+
+      function setStatus(text, theme = "brand") {
+        if (!statusNode) return;
+        const classes = {
+          brand: "rounded-full border border-brand-500/20 bg-brand-50 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-brand-700",
+          muted: "rounded-full border border-stone-300 bg-white px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-stone-600",
+          warning: "rounded-full border border-accent-500/20 bg-accent-500/10 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-accent-700",
+        };
+        statusNode.className = classes[theme] || classes.brand;
+        statusNode.textContent = text;
+      }
+
+      async function refreshPanels() {
+        if (refreshInFlight || !liveUrl) return;
+        refreshInFlight = true;
+        setStatus("syncing", "muted");
+        try {
+          const response = await fetch(liveUrl, { headers: { "X-Requested-With": "XMLHttpRequest" }, credentials: "same-origin" });
+          if (!response.ok) throw new Error("Live request failed");
+          const payload = await response.json();
+          if (!payload.ok || !payload.fragments) throw new Error("Bad payload");
+          Object.entries(fragmentTargets).forEach(([key, target]) => {
+            if (target && typeof payload.fragments[key] === "string") target.innerHTML = payload.fragments[key];
+          });
+          setStatus("live sync", "brand");
+        } catch (error) {
+          setStatus("sync retry", "warning");
+        } finally {
+          refreshInFlight = false;
+        }
+      }
+
+      function ensurePolling() {
+        if (pollTimer) return;
+        pollTimer = window.setInterval(refreshPanels, 15000);
+      }
+
+      function scheduleReconnect() {
+        if (intentionalClose || reconnectTimer) return;
+        reconnectTimer = window.setTimeout(() => {
+          reconnectTimer = null;
+          startSocket();
+        }, 3000);
+      }
+
+      function startSocket() {
+        if (!wsPath || !window.WebSocket) {
+          ensurePolling();
+          return;
+        }
+        if (socket && (socket.readyState === window.WebSocket.OPEN || socket.readyState === window.WebSocket.CONNECTING)) return;
+        setStatus("live stream", "muted");
+        socket = new window.WebSocket(wsUrl);
+        socket.addEventListener("open", () => setStatus("live stream", "brand"));
+        socket.addEventListener("message", (event) => {
+          let message = null;
+          try { message = JSON.parse(event.data); } catch (error) { return; }
+          if (message.kind === "backoffice-refresh") refreshPanels();
+        });
+        socket.addEventListener("close", () => {
+          socket = null;
+          setStatus("fallback poll", "warning");
+          ensurePolling();
+          scheduleReconnect();
+        });
+        socket.addEventListener("error", () => setStatus("fallback poll", "warning"));
+      }
+
+      window.addEventListener("beforeunload", () => {
+        intentionalClose = true;
+        if (socket) socket.close();
+      });
+
+      startSocket();
+    })();
+  </script>
+{% endblock %}

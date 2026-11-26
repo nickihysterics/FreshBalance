@@ -1,0 +1,267 @@
+{% extends "core/backoffice_base.html" %}
+
+{% block title %}FreshBalance | Инвентаризация{% endblock %}
+{% block backoffice_heading %}Инвентаризация и пересчет остатков{% endblock %}
+{% block backoffice_intro %}
+  Экран пересчета фактических остатков: менеджер фиксирует наличие по каждому ингредиенту, а система автоматически отражает недостачи и излишки в движениях склада.
+{% endblock %}
+
+{% block backoffice_content %}
+<div data-backoffice-live-root data-live-url="{{ backoffice_live_url }}" data-ws-path="{{ backoffice_live_ws_path }}">
+  <section class="mt-6 flex flex-wrap items-center gap-3">
+    <a href="{{ export_csv_url }}" class="rounded-2xl border border-stone-300 bg-white px-5 py-3 text-sm font-semibold uppercase tracking-[0.12em] text-stone-700 transition hover:border-brand-500 hover:text-brand-700">
+      Экспорт CSV
+    </a>
+    <a href="{{ export_xlsx_url }}" class="rounded-2xl border border-stone-300 bg-white px-5 py-3 text-sm font-semibold uppercase tracking-[0.12em] text-stone-700 transition hover:border-brand-500 hover:text-brand-700">
+      Экспорт XLSX
+    </a>
+    <span data-live-status class="rounded-full border border-brand-500/20 bg-brand-50 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-brand-700">
+      live sync
+    </span>
+  </section>
+
+  <div class="mt-6" data-stocktake-metrics>
+    {% include "core/partials/backoffice_stocktake_metrics.html" %}
+  </div>
+
+  <div class="mt-6" data-stocktake-success>
+    {% include "core/partials/backoffice_stocktake_success.html" %}
+  </div>
+
+  <section class="mt-6 grid gap-6 xl:grid-cols-[1.2fr_0.8fr]">
+    <section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
+      <h2 class="text-2xl font-semibold text-ink-900">Новый пересчет</h2>
+      <form method="post" class="mt-5 space-y-6">
+        {% csrf_token %}
+
+        <div>
+          <label class="mb-2 block text-xs font-semibold uppercase tracking-[0.12em] text-stone-500" for="{{ form.comment.id_for_label }}">
+            {{ form.comment.label }}
+          </label>
+          {{ form.comment }}
+          {% if form.comment.errors %}
+            <div class="mt-2 text-sm text-red-600">
+              {% for error in form.comment.errors %}
+                <p>{{ error }}</p>
+              {% endfor %}
+            </div>
+          {% endif %}
+        </div>
+
+        <label class="flex items-center gap-3 rounded-3xl border border-stone-200/70 bg-stone-50/80 px-4 py-3 text-sm text-stone-700">
+          {{ form.is_shift_close }}
+          <span>{{ form.is_shift_close.label }}</span>
+        </label>
+
+        {% if form.non_field_errors %}
+          <div class="rounded-3xl border border-red-300/40 bg-red-50 px-4 py-3 text-sm text-red-700">
+            {% for error in form.non_field_errors %}
+              <p>{{ error }}</p>
+            {% endfor %}
+          </div>
+        {% endif %}
+
+        <div class="space-y-3">
+          {% for row in count_rows %}
+            <article class="rounded-3xl border {% if row.difference_quantity > 0 %}border-brand-500/20 bg-brand-50/60{% elif row.difference_quantity < 0 %}border-accent-500/20 bg-accent-500/10{% else %}border-stone-200/70 bg-stone-50/80{% endif %} p-4">
+              <div class="grid gap-4 lg:grid-cols-[1.1fr_0.8fr_0.8fr_0.8fr_1fr] lg:items-end">
+                <div>
+                  <h3 class="text-base font-semibold text-ink-900">{{ row.ingredient.name }}</h3>
+                  <p class="mt-1 text-xs uppercase tracking-[0.12em] text-stone-500">
+                    Системный остаток {{ row.expected_quantity }} {{ row.ingredient.get_unit_display }}
+                  </p>
+                </div>
+                <div class="text-sm text-stone-700">
+                  <p class="font-semibold text-ink-900">Факт</p>
+                  <div class="mt-2">
+                    {{ row.field }}
+                  </div>
+                  {% if row.field.errors %}
+                    <div class="mt-2 text-sm text-red-600">
+                      {% for error in row.field.errors %}
+                        <p>{{ error }}</p>
+                      {% endfor %}
+                    </div>
+                  {% endif %}
+                </div>
+                <div class="text-sm text-stone-700">
+                  <p class="font-semibold text-ink-900">Разница</p>
+                  <p class="mt-2">
+                    {% if row.difference_quantity > 0 %}+{% endif %}{{ row.difference_quantity }} {{ row.ingredient.get_unit_display }}
+                  </p>
+                </div>
+                <div class="text-sm text-stone-700">
+                  <p class="font-semibold text-ink-900">Статус</p>
+                  <p class="mt-2">
+                    {% if row.difference_quantity > 0 %}Излишек{% elif row.difference_quantity < 0 %}Недостача{% else %}Совпадает{% endif %}
+                  </p>
+                </div>
+                <div>
+                  <p class="mb-2 text-xs font-semibold uppercase tracking-[0.12em] text-stone-500">Причина</p>
+                  {{ row.reason_field }}
+                  {% if row.reason_field.errors %}
+                    <div class="mt-2 text-sm text-red-600">
+                      {% for error in row.reason_field.errors %}
+                        <p>{{ error }}</p>
+                      {% endfor %}
+                    </div>
+                  {% endif %}
+                </div>
+              </div>
+              <div class="mt-4">
+                <p class="mb-2 text-xs font-semibold uppercase tracking-[0.12em] text-stone-500">Комментарий</p>
+                {{ row.note_field }}
+                {% if row.note_field.errors %}
+                  <div class="mt-2 text-sm text-red-600">
+                    {% for error in row.note_field.errors %}
+                      <p>{{ error }}</p>
+                    {% endfor %}
+                  </div>
+                {% endif %}
+              </div>
+            </article>
+          {% endfor %}
+        </div>
+
+        <button type="submit" class="w-full rounded-2xl bg-brand-500 px-5 py-4 text-sm font-semibold uppercase tracking-[0.12em] text-white transition hover:bg-brand-700">
+          Зафиксировать инвентаризацию
+        </button>
+      </form>
+    </section>
+
+    <div data-stocktake-side-panels>
+      {% include "core/partials/backoffice_stocktake_side_panels.html" %}
+    </div>
+  </section>
+
+  <section class="mt-6 rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
+    <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+      <div>
+        <h2 class="text-2xl font-semibold text-ink-900">Отчет по расхождениям</h2>
+        <p class="mt-2 text-sm text-stone-700">Сводка по инвентаризациям за выбранный период: причины, недостачи, излишки и проблемные ингредиенты.</p>
+      </div>
+      <form method="get" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div>
+          <label class="mb-2 block text-xs font-semibold uppercase tracking-[0.12em] text-stone-500" for="{{ report_filter_form.date_from.id_for_label }}">
+            {{ report_filter_form.date_from.label }}
+          </label>
+          {{ report_filter_form.date_from }}
+        </div>
+        <div>
+          <label class="mb-2 block text-xs font-semibold uppercase tracking-[0.12em] text-stone-500" for="{{ report_filter_form.date_to.id_for_label }}">
+            {{ report_filter_form.date_to.label }}
+          </label>
+          {{ report_filter_form.date_to }}
+        </div>
+        <button type="submit" class="rounded-2xl bg-ink-900 px-4 py-3 text-sm font-semibold text-white transition hover:bg-brand-700">
+          Обновить
+        </button>
+      </form>
+    </div>
+
+    <div class="mt-6" data-stocktake-report-body>
+      {% include "core/partials/backoffice_stocktake_report.html" %}
+    </div>
+  </section>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+  {{ block.super }}
+  <script>
+    (() => {
+      const root = document.querySelector("[data-backoffice-live-root]");
+      if (!root) return;
+      const liveUrl = root.dataset.liveUrl;
+      const wsPath = root.dataset.wsPath;
+      const statusNode = root.querySelector("[data-live-status]");
+      const fragmentTargets = {
+        metrics: root.querySelector("[data-stocktake-metrics]"),
+        success_session: root.querySelector("[data-stocktake-success]"),
+        side_panels: root.querySelector("[data-stocktake-side-panels]"),
+        report_body: root.querySelector("[data-stocktake-report-body]"),
+      };
+      const protocol = window.location.protocol === "https:" ? "wss" : "ws";
+      const wsUrl = `${protocol}://${window.location.host}${wsPath}`;
+      let refreshInFlight = false;
+      let pollTimer = null;
+      let reconnectTimer = null;
+      let socket = null;
+      let intentionalClose = false;
+
+      function setStatus(text, theme = "brand") {
+        if (!statusNode) return;
+        const classes = {
+          brand: "rounded-full border border-brand-500/20 bg-brand-50 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-brand-700",
+          muted: "rounded-full border border-stone-300 bg-white px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-stone-600",
+          warning: "rounded-full border border-accent-500/20 bg-accent-500/10 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-accent-700",
+        };
+        statusNode.className = classes[theme] || classes.brand;
+        statusNode.textContent = text;
+      }
+
+      async function refreshPanels() {
+        if (refreshInFlight || !liveUrl) return;
+        refreshInFlight = true;
+        setStatus("syncing", "muted");
+        try {
+          const response = await fetch(liveUrl, { headers: { "X-Requested-With": "XMLHttpRequest" }, credentials: "same-origin" });
+          if (!response.ok) throw new Error("Live request failed");
+          const payload = await response.json();
+          if (!payload.ok || !payload.fragments) throw new Error("Bad payload");
+          Object.entries(fragmentTargets).forEach(([key, target]) => {
+            if (target && typeof payload.fragments[key] === "string") target.innerHTML = payload.fragments[key];
+          });
+          setStatus("live sync", "brand");
+        } catch (error) {
+          setStatus("sync retry", "warning");
+        } finally {
+          refreshInFlight = false;
+        }
+      }
+
+      function ensurePolling() {
+        if (pollTimer) return;
+        pollTimer = window.setInterval(refreshPanels, 15000);
+      }
+
+      function scheduleReconnect() {
+        if (intentionalClose || reconnectTimer) return;
+        reconnectTimer = window.setTimeout(() => {
+          reconnectTimer = null;
+          startSocket();
+        }, 3000);
+      }
+
+      function startSocket() {
+        if (!wsPath || !window.WebSocket) {
+          ensurePolling();
+          return;
+        }
+        if (socket && (socket.readyState === window.WebSocket.OPEN || socket.readyState === window.WebSocket.CONNECTING)) return;
+        setStatus("live stream", "muted");
+        socket = new window.WebSocket(wsUrl);
+        socket.addEventListener("open", () => setStatus("live stream", "brand"));
+        socket.addEventListener("message", (event) => {
+          let message = null;
+          try { message = JSON.parse(event.data); } catch (error) { return; }
+          if (message.kind === "backoffice-refresh") refreshPanels();
+        });
+        socket.addEventListener("close", () => {
+          socket = null;
+          setStatus("fallback poll", "warning");
+          ensurePolling();
+          scheduleReconnect();
+        });
+        socket.addEventListener("error", () => setStatus("fallback poll", "warning"));
+      }
+
+      window.addEventListener("beforeunload", () => {
+        intentionalClose = true;
+        if (socket) socket.close();
+      });
+
+      startSocket();
+    })();
+  </script>
+{% endblock %}

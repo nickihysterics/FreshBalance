@@ -1,0 +1,62 @@
+<section class="space-y-6">
+  <section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
+    <h2 class="text-2xl font-semibold text-ink-900">Что нужно пополнить</h2>
+    <div class="mt-5 space-y-3">
+      {% for row in low_stock_ingredients %}
+        <article class="rounded-3xl border border-accent-500/20 bg-accent-500/10 p-4">
+          <h3 class="text-base font-semibold text-ink-900">{{ row.ingredient.name }}</h3>
+          <p class="mt-2 text-sm text-stone-700">
+            Доступно {{ row.ingredient.available_quantity }} {{ row.ingredient.get_unit_display }} при минимуме {{ row.ingredient.min_stock_level }} {{ row.ingredient.get_unit_display }}.
+          </p>
+          <p class="mt-1 text-xs text-stone-500">
+            Рекомендуется заказать {{ row.recommended_quantity }} {{ row.ingredient.get_unit_display }}{% if row.ingredient.preferred_supplier %} • поставщик {{ row.ingredient.preferred_supplier.name }}{% else %} • поставщик не назначен{% endif %}
+          </p>
+        </article>
+      {% empty %}
+        <p class="rounded-3xl border border-dashed border-stone-300 px-4 py-5 text-sm text-stone-600">
+          Все активные ингредиенты находятся выше минимального порога.
+        </p>
+      {% endfor %}
+    </div>
+  </section>
+
+  {% if unassigned_low_stock_ingredients %}
+    <section class="rounded-[2rem] border border-red-300/30 bg-red-50/70 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.06)]">
+      <h2 class="text-2xl font-semibold text-ink-900">Без закрепленного поставщика</h2>
+      <div class="mt-5 space-y-3">
+        {% for row in unassigned_low_stock_ingredients %}
+          <article class="rounded-3xl border border-red-300/30 bg-white/70 p-4">
+            <h3 class="text-base font-semibold text-ink-900">{{ row.ingredient.name }}</h3>
+            <p class="mt-2 text-sm text-stone-700">
+              Рекомендуется заказать {{ row.recommended_quantity }} {{ row.ingredient.get_unit_display }}, но основной поставщик не задан.
+            </p>
+          </article>
+        {% endfor %}
+      </div>
+    </section>
+  {% endif %}
+
+  <section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
+    <h2 class="text-2xl font-semibold text-ink-900">Последние действия</h2>
+    <div class="mt-5 space-y-3">
+      {% for entry in recent_action_logs %}
+        <article class="rounded-3xl border border-stone-200/70 bg-stone-50/80 p-4">
+          <div class="flex items-center justify-between gap-3">
+            <h3 class="text-base font-semibold text-ink-900">{{ entry.get_action_type_display }}</h3>
+            <span class="rounded-full bg-white px-3 py-1 text-xs font-semibold uppercase tracking-[0.12em] text-stone-500">
+              {{ entry.created_at|date:"d.m H:i" }}
+            </span>
+          </div>
+          <p class="mt-2 text-sm text-stone-700">{{ entry.description }}</p>
+          <p class="mt-1 text-xs text-stone-500">
+            {% if entry.actor_name %}{{ entry.actor_name }}{% if entry.actor_role %} • {{ entry.actor_role }}{% endif %}{% else %}Системное событие{% endif %}
+          </p>
+        </article>
+      {% empty %}
+        <p class="rounded-3xl border border-dashed border-stone-300 px-4 py-5 text-sm text-stone-600">
+          Журнал действий пока пуст.
+        </p>
+      {% endfor %}
+    </div>
+  </section>
+</section>
