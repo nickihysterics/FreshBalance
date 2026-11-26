@@ -4220,3 +4220,291 @@ def _build_backoffice_notifications_export_sections(context):
             ],
         },
     ]
+
+
+def _render_backoffice_notifications_center_payload(request):
+    context = {
+        "project_name": settings.PROJECT_NAME,
+        **_build_backoffice_notifications_center_view_context(request),
+        **_staff_ui_context(request),
+    }
+    return {
+        "summary": render_to_string(
+            "core/partials/backoffice_notifications_summary.html",
+            context,
+            request=request,
+        ),
+        "current": render_to_string(
+            "core/partials/backoffice_notifications_current.html",
+            context,
+            request=request,
+        ),
+        "history": render_to_string(
+            "core/partials/backoffice_notifications_history.html",
+            context,
+            request=request,
+        ),
+    }
+
+
+def _public_order_queryset():
+    return _order_print_queryset().filter(source=CustomerOrder.Source.WEBSITE)
+
+
+def _public_order_lookup(raw_order_number):
+    order_number = _normalize_order_number(raw_order_number)
+    if not order_number:
+        return None, ""
+    order = _public_order_queryset().filter(order_number=order_number).first()
+    if order is not None:
+        _attach_order_payment_state(order)
+    return order, order_number
+
+
+def _encode_sse_event(event_name, payload, *, retry_ms=None):
+    chunks = []
+    if retry_ms is not None:
+        chunks.append(f"retry: {retry_ms}")
+    chunks.append(f"event: {event_name}")
+    encoded_payload = json.dumps(payload, ensure_ascii=False)
+    for line in encoded_payload.splitlines() or [""]:
+        chunks.append(f"data: {line}")
+    return "\n".join(chunks) + "\n\n"
+
+
+def _stream_public_order_status_updates(raw_order_number):
+    lookup_number = _normalize_order_number(raw_order_number)
+    retry_ms = int(getattr(settings, "PUBLIC_ORDER_STATUS_SSE_RETRY_MS", 5000))
+    interval_seconds = float(getattr(settings, "PUBLIC_ORDER_STATUS_SSE_INTERVAL_SECONDS", 5))
+    max_iterations = int(getattr(settings, "PUBLIC_ORDER_STATUS_SSE_MAX_ITERATIONS", 9))
+    last_signature = None
+
+    for iteration in range(max_iterations):
+        order, resolved_lookup_number = get_public_order_status_order(lookup_number)
+        response_payload = _build_public_order_status_response(order, resolved_lookup_number)
+        signature = json.dumps(response_payload, ensure_ascii=False, sort_keys=True)
+        if signature != last_signature:
+            yield _encode_sse_event(
+                "order-status",
+                response_payload,
+                retry_ms=retry_ms if iteration == 0 else None,
+            )
+            last_signature = signature
+        else:
+            yield ": heartbeat\n\n"
+
+        if not response_payload["ok"]:
+            return
+        if response_payload["order"]["final_state"]:
+            return
+        if iteration < max_iterations - 1:
+            time.sleep(interval_seconds)
+
+
+def _build_qr_svg(value):
+    qr = qrcode.QRCode(
+        version=None,
+        error_correction=qrcode.constants.ERROR_CORRECT_M,
+        box_size=8,
+        border=2,
+        image_factory=SvgPathImage,
+    )
+    qr.add_data(value)
+    qr.make(fit=True)
+    image = qr.make_image()
+    buffer = BytesIO()
+    image.save(buffer)
+    return buffer.getvalue().decode("utf-8")
+
+
+def _build_public_order_links(request, order, *, include_receipt=True):
+    status_short_path = reverse("public_order_status_short", args=[order.order_number])
+    links = {
+        "status_short_path": status_short_path,
+        "status_absolute_url": request.build_absolute_uri(status_short_path),
+        "status_query_url": f"{reverse('public_order_status')}?number={order.order_number}",
+    }
+    links["status_qr_svg"] = _build_qr_svg(links["status_absolute_url"])
+    if include_receipt:
+        receipt_short_path = reverse("public_order_receipt_short", args=[order.order_number])
+        links.update(
+            {
+                "receipt_short_path": receipt_short_path,
+                "receipt_absolute_url": request.build_absolute_uri(receipt_short_path),
+                "receipt_query_url": f"{reverse('public_order_receipt')}?number={order.order_number}",
+            }
+        )
+        links["receipt_qr_svg"] = _build_qr_svg(links["receipt_absolute_url"])
+    return links
+
+
+def _public_order_status_lookup_url(order_number):
+    return f"{reverse('public_order_status')}?number={order_number}"
+
+
+def _active_kitchen_orders():
+    status_priority = {
+        CustomerOrder.Status.NEW: 0,
+        CustomerOrder.Status.PAID: 1,
+        CustomerOrder.Status.PREPARING: 2,
+        CustomerOrder.Status.READY: 3,
+    }
+    active_orders = list(
+        CustomerOrder.objects.select_related("created_by", "kitchen_actor")
+        .prefetch_related(
+            "items",
+            Prefetch(
+                "payments",
+                queryset=OrderPayment.objects.select_related("processed_by").order_by("-processed_at", "-id"),
+            ),
+        )
+        .filter(
+            status__in=[
+                CustomerOrder.Status.NEW,
+                CustomerOrder.Status.PAID,
+                CustomerOrder.Status.PREPARING,
+                CustomerOrder.Status.READY,
+            ]
+        )
+        .order_by("created_at", "id")
+    )
+    active_orders = _attach_orders_payment_state(active_orders)
+    return sorted(
+        active_orders,
+        key=lambda order: (status_priority.get(order.status, 99), order.created_at, order.pk),
+    )
+
+
+def home(request):
+    categories, menu_items = _public_menu()
+    form = PublicOrderForm(request.POST or None)
+    _apply_selected_quantities(menu_items, request.POST if request.method == "POST" else None)
+
+    if request.method == "POST" and form.is_valid():
+        selected_items, errors = parse_public_order_selection(request.POST, menu_items)
+        if errors:
+            for error in errors:
+                form.add_error(None, error)
+        else:
+            order = create_public_order(form.cleaned_data, selected_items)
+            messages.success(
+                request,
+                f"Фейковая оплата прошла успешно. Заказ {order.order_number} принят в работу.",
+            )
+            return redirect("public_order_status_short", order_number=order.order_number)
+
+    success_order = None
+    success_order_links = None
+    order_number = request.GET.get("order")
+    if order_number:
+        success_order = _order_print_queryset().filter(order_number=order_number).first()
+        if success_order is not None:
+            _attach_order_payment_state(success_order)
+            success_order_links = _build_public_order_links(
+                request,
+                success_order,
+                include_receipt=success_order.latest_successful_charge is not None,
+            )
+
+    return render(
+        request,
+        "core/home.html",
+        {
+            "project_name": settings.PROJECT_NAME,
+            "environment": settings.ENVIRONMENT,
+            "categories": categories,
+            "form": form,
+            "success_order": success_order,
+            "success_order_links": success_order_links,
+            "roles": _roles_overview(),
+            "modules": _module_overview(),
+            "stop_list_items": [item for item in menu_items if item.is_on_stop_list][:6],
+            **_staff_ui_context(request),
+            **_dashboard_metrics(menu_items),
+        },
+    )
+
+
+def _render_public_order_status_page(request, raw_order_number):
+    order, lookup_number = _public_order_lookup(raw_order_number)
+    payload = _build_order_print_payload(order) if order is not None else None
+    journey = _build_public_order_journey(order) if order is not None else None
+    customer_action = _build_public_order_customer_action(order) if order is not None else None
+    customer_attention = _build_public_order_attention(order) if order is not None else None
+    public_links = None
+    if order is not None:
+        public_links = _build_public_order_links(
+            request,
+            order,
+            include_receipt=payload["latest_charge"] is not None,
+        )
+    return render(
+        request,
+        "core/public_order_status.html",
+        {
+            "project_name": settings.PROJECT_NAME,
+            "order": order,
+            "payload": payload,
+            "journey": journey,
+            "customer_action": customer_action,
+            "customer_attention": customer_attention,
+            "lookup_number": lookup_number,
+            "lookup_failed": bool(lookup_number and order is None),
+            "public_links": public_links,
+            **_staff_ui_context(request),
+        },
+    )
+
+
+def public_order_status(request):
+    return _render_public_order_status_page(request, request.GET.get("number", ""))
+
+
+def public_order_status_short(request, order_number):
+    return _render_public_order_status_page(request, order_number)
+
+
+def public_order_status_live(request):
+    order, lookup_number = get_public_order_status_order(request.GET.get("number", ""))
+    payload = _build_public_order_status_response(order, lookup_number)
+    return JsonResponse(payload, status=200 if payload["ok"] else 404)
+
+
+def public_order_status_stream(request):
+    response = StreamingHttpResponse(
+        _stream_public_order_status_updates(request.GET.get("number", "")),
+        content_type="text/event-stream",
+    )
+    response["Cache-Control"] = "no-cache"
+    response["X-Accel-Buffering"] = "no"
+    return response
+
+
+def _render_public_order_receipt_page(request, raw_order_number):
+    order, lookup_number = _public_order_lookup(raw_order_number)
+    payload = _build_order_print_payload(order) if order is not None else None
+    if order is None or payload["latest_charge"] is None:
+        return redirect(_public_order_status_lookup_url(lookup_number))
+
+    payment = payload["latest_charge"]
+    public_links = _build_public_order_links(request, order, include_receipt=True)
+    return render(
+        request,
+        "core/public_order_receipt.html",
+        {
+            "project_name": settings.PROJECT_NAME,
+            "order": order,
+            "payment": payment,
+            "payload": payload,
+            "public_links": public_links,
+            **_staff_ui_context(request),
+        },
+    )
+
+
+def public_order_receipt(request):
+    return _render_public_order_receipt_page(request, request.GET.get("number", ""))
+
+
+def public_order_receipt_short(request, order_number):
+    return _render_public_order_receipt_page(request, order_number)
