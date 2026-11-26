@@ -1076,3 +1076,273 @@ class Command(BaseCommand):
                 metadata={"seeded": True},
             )
             self._update_instance(log, created_at=created_at)
+
+    def _build_shift_summary(self, orders, shift):
+        orders = list(orders)
+        paid_orders = [order for order in orders if order.payment_status == CustomerOrder.PaymentStatus.PAID]
+        refunded_orders = [order for order in orders if order.payment_status == CustomerOrder.PaymentStatus.REFUNDED]
+        cash_ops = list(shift.cash_operations.all())
+        payment_method_counter = {}
+        cash_operations_total = ZERO
+        for operation in cash_ops:
+            signed = operation.amount
+            if operation.operation_type in {
+                ShiftCashOperation.OperationType.CASH_OUT,
+                ShiftCashOperation.OperationType.EXPENSE,
+            }:
+                signed *= Decimal("-1")
+            cash_operations_total += signed
+        cash_operations_total = cash_operations_total.quantize(Decimal("0.01"))
+
+        source_counter = defaultdict(lambda: {"orders_count": 0, "paid_count": 0})
+        payment_status_counter = defaultdict(lambda: {"orders_count": 0, "total_amount": ZERO})
+        item_counter = Counter()
+        desk_total = ZERO
+        kitchen_total = ZERO
+        cash_sales_total = ZERO
+        cashless_sales_total = ZERO
+        cash_refunds_total = ZERO
+
+        for order in orders:
+            source_counter[order.source]["orders_count"] += 1
+            if order.payment_status == CustomerOrder.PaymentStatus.PAID:
+                source_counter[order.source]["paid_count"] += 1
+            payment_status_counter[order.payment_status]["orders_count"] += 1
+            payment_status_counter[order.payment_status]["total_amount"] += order.total_amount
+            for item in order.items.all():
+                item_counter[item.menu_item_name] += item.active_quantity
+            if order.payment_status == CustomerOrder.PaymentStatus.PAID:
+                if order.payment_method == CustomerOrder.PaymentMethod.CASH:
+                    cash_sales_total += order.total_amount
+                else:
+                    cashless_sales_total += order.total_amount
+            if order.payment_status == CustomerOrder.PaymentStatus.REFUNDED:
+                if order.payment_method == CustomerOrder.PaymentMethod.CASH:
+                    cash_refunds_total += order.total_amount
+
+        for order in paid_orders:
+            bucket = payment_method_counter.setdefault(
+                order.payment_method or "",
+                {
+                    "payment_method": order.payment_method or "",
+                    "label": order.get_payment_method_display() or "Не указан",
+                    "paid_orders_count": 0,
+                    "paid_total": ZERO,
+                    "refunded_orders_count": 0,
+                    "refunded_total": ZERO,
+                    "net_total": ZERO,
+                    "affects_cash": order.payment_method == CustomerOrder.PaymentMethod.CASH,
+                },
+            )
+            bucket["paid_orders_count"] += 1
+            bucket["paid_total"] += order.total_amount
+            bucket["net_total"] += order.total_amount
+        for order in refunded_orders:
+            bucket = payment_method_counter.setdefault(
+                order.payment_method or "",
+                {
+                    "payment_method": order.payment_method or "",
+                    "label": order.get_payment_method_display() or "Не указан",
+                    "paid_orders_count": 0,
+                    "paid_total": ZERO,
+                    "refunded_orders_count": 0,
+                    "refunded_total": ZERO,
+                    "net_total": ZERO,
+                    "affects_cash": order.payment_method == CustomerOrder.PaymentMethod.CASH,
+                },
+            )
+            bucket["refunded_orders_count"] += 1
+            bucket["refunded_total"] += order.total_amount
+            bucket["net_total"] -= order.total_amount
+
+        payment_method_summary = []
+        for bucket in payment_method_counter.values():
+            bucket["paid_total"] = bucket["paid_total"].quantize(Decimal("0.01"))
+            bucket["refunded_total"] = bucket["refunded_total"].quantize(Decimal("0.01"))
+            bucket["net_total"] = bucket["net_total"].quantize(Decimal("0.01"))
+            payment_method_summary.append(bucket)
+        payment_method_summary.sort(key=lambda row: (not row["affects_cash"], row["label"]))
+
+        source_summary = [
+            {
+                "source": source,
+                "label": CustomerOrder.Source(source).label,
+                "orders_count": data["orders_count"],
+                "paid_count": data["paid_count"],
+            }
+            for source, data in sorted(source_counter.items(), key=lambda item: item[0])
+        ]
+        payment_summary = []
+        for payment_status, data in sorted(payment_status_counter.items(), key=lambda item: item[0]):
+            payment_summary.append(
+                {
+                    "payment_status": payment_status,
+                    "label": CustomerOrder.PaymentStatus(payment_status).label,
+                    "orders_count": data["orders_count"],
+                    "total_amount": data["total_amount"].quantize(Decimal("0.01")),
+                }
+            )
+
+        cash_operation_summary = []
+        summary_map = defaultdict(
+            lambda: {
+                "operation_type": "",
+                "label": "",
+                "operations_count": 0,
+                "incoming_total": ZERO,
+                "outgoing_total": ZERO,
+                "delta_total": ZERO,
+            }
+        )
+        for operation in cash_ops:
+            bucket = summary_map[operation.operation_type]
+            bucket["operation_type"] = operation.operation_type
+            bucket["label"] = operation.get_operation_type_display()
+            bucket["operations_count"] += 1
+            signed = operation.amount
+            if operation.operation_type in {
+                ShiftCashOperation.OperationType.CASH_OUT,
+                ShiftCashOperation.OperationType.EXPENSE,
+            }:
+                signed *= Decimal("-1")
+                bucket["outgoing_total"] += abs(signed)
+            else:
+                bucket["incoming_total"] += signed
+            bucket["delta_total"] += signed
+        for bucket in summary_map.values():
+            bucket["incoming_total"] = bucket["incoming_total"].quantize(Decimal("0.01"))
+            bucket["outgoing_total"] = bucket["outgoing_total"].quantize(Decimal("0.01"))
+            bucket["delta_total"] = bucket["delta_total"].quantize(Decimal("0.01"))
+            cash_operation_summary.append(bucket)
+        cash_operation_summary.sort(key=lambda row: row["label"])
+
+        top_menu_item_name = ""
+        top_menu_item_quantity = 0
+        if item_counter:
+            top_menu_item_name, top_menu_item_quantity = item_counter.most_common(1)[0]
+
+        revenue_total = sum((order.total_amount for order in paid_orders), ZERO).quantize(Decimal("0.01"))
+        average_check = (
+            (revenue_total / len(paid_orders)).quantize(Decimal("0.01"))
+            if paid_orders
+            else ZERO
+        )
+        expected_cash_amount = (
+            shift.opening_cash_amount + cash_sales_total - cash_refunds_total + cash_operations_total
+        ).quantize(Decimal("0.01"))
+        actual_cash_amount = expected_cash_amount + (
+            Decimal("-35.00") if shift.started_at.day % 6 == 0 else Decimal("0.00")
+        )
+        cash_variance_amount = (actual_cash_amount - expected_cash_amount).quantize(Decimal("0.01"))
+
+        desk_staff_summary = [
+            {
+                "user_id": shift.opened_by_id,
+                "username": shift.opened_by.get_username() if shift.opened_by else "",
+                "name": self._staff_name(shift.opened_by),
+                "role_label": self._staff_role_label(shift.opened_by),
+                "orders_count": len(orders),
+                "paid_orders_count": len(paid_orders),
+                "revenue_total": revenue_total,
+            }
+        ]
+        kitchen_staff_summary = [
+            {
+                "user_id": self.current_orders.get("kitchen_preparing").kitchen_actor_id
+                if self.current_orders.get("kitchen_preparing")
+                else None,
+                "username": "barista",
+                "name": self._staff_name(shift.assigned_staff.filter(employee_profile__role=EmployeeProfile.Role.BARISTA).first()),
+                "role_label": EmployeeProfile.Role.BARISTA.label,
+                "orders_count": len(orders),
+                "paid_orders_count": len(paid_orders),
+                "handled_total": revenue_total,
+            }
+        ]
+
+        return {
+            "opening_cash_amount": shift.opening_cash_amount,
+            "expected_cash_amount": expected_cash_amount,
+            "actual_cash_amount": actual_cash_amount,
+            "cash_variance_amount": cash_variance_amount,
+            "orders_count": len(orders),
+            "paid_orders_count": len(paid_orders),
+            "pending_payment_orders_count": sum(
+                1
+                for order in orders
+                if order.payment_status == CustomerOrder.PaymentStatus.PENDING
+                and order.status != CustomerOrder.Status.CANCELLED
+            ),
+            "refunded_orders_count": len(refunded_orders),
+            "completed_orders_count": sum(1 for order in orders if order.status == CustomerOrder.Status.COMPLETED),
+            "cancelled_orders_count": sum(1 for order in orders if order.status == CustomerOrder.Status.CANCELLED),
+            "revenue_total": revenue_total,
+            "average_check": average_check,
+            "writeoff_events_count": 1 if shift.started_at.day % 8 == 0 else 0,
+            "stocktake_discrepancy_lines_count": 3 if shift.started_at.day % 7 == 0 else 0,
+            "top_menu_item_name": top_menu_item_name,
+            "top_menu_item_quantity": top_menu_item_quantity,
+            "source_summary": self._json_ready(source_summary),
+            "payment_summary": self._json_ready(payment_summary),
+            "payment_method_summary": self._json_ready(payment_method_summary),
+            "cash_operation_summary": self._json_ready(cash_operation_summary),
+            "cash_sales_total": cash_sales_total.quantize(Decimal("0.01")),
+            "cashless_sales_total": cashless_sales_total.quantize(Decimal("0.01")),
+            "cash_refunds_total": cash_refunds_total.quantize(Decimal("0.01")),
+            "cash_operations_total": cash_operations_total,
+            "desk_staff_summary": self._json_ready(desk_staff_summary),
+            "kitchen_staff_summary": self._json_ready(kitchen_staff_summary),
+        }
+
+    def _assigned_staff_summary(self, users):
+        summary = []
+        for user in users:
+            summary.append(
+                {
+                    "user_id": user.pk,
+                    "username": user.get_username(),
+                    "name": self._staff_name(user),
+                    "role_label": self._staff_role_label(user),
+                }
+            )
+        return summary
+
+    def _staff_name(self, user):
+        if not user:
+            return ""
+        return user.get_full_name().strip() or user.get_username()
+
+    def _staff_role_label(self, user):
+        if not user:
+            return ""
+        profile = getattr(user, "employee_profile", None)
+        return profile.get_role_display() if profile else ""
+
+    def _json_ready(self, value):
+        if isinstance(value, Decimal):
+            return str(value.quantize(Decimal("0.01")))
+        if isinstance(value, list):
+            return [self._json_ready(item) for item in value]
+        if isinstance(value, dict):
+            return {key: self._json_ready(item) for key, item in value.items()}
+        return value
+
+    def _aware_dt(self, day, hour, minute):
+        naive = datetime.combine(day, time(hour=hour, minute=minute))
+        return timezone.make_aware(naive, timezone.get_current_timezone())
+
+    def _update_instance(self, instance, **fields):
+        instance.__class__.objects.filter(pk=instance.pk).update(**fields)
+        for field, value in fields.items():
+            setattr(instance, field, value)
+        return instance
+
+    def _document_number(self, prefix, pk, dt):
+        return f"{prefix}-{dt.strftime('%y%m%d')}-{pk:06d}"
+
+    def _order_number(self, order, created_at):
+        return self._document_number("FB", order.pk, created_at)
+
+    def _payment_number(self, payment, processed_at):
+        prefix = "RFD" if payment.is_refund else "PAY"
+        return self._document_number(prefix, payment.pk, processed_at)
