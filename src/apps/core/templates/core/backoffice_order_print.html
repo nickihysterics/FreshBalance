@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>{{ project_name }} | {{ order.order_number }}</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #172033;
+      --muted: #667085;
+      --line: #d8dee8;
+      --panel: #f7f8fa;
+      --accent: #1f8f57;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: "Segoe UI", sans-serif;
+      color: var(--ink);
+      background: white;
+    }
+
+    .page {
+      max-width: 1020px;
+      margin: 0 auto;
+      padding: 32px 28px 48px;
+    }
+
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 24px;
+      border-bottom: 2px solid var(--line);
+      padding-bottom: 20px;
+    }
+
+    .brand {
+      font-size: 13px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--accent);
+      font-weight: 700;
+    }
+
+    h1, h2, h3, p {
+      margin: 0;
+    }
+
+    h1 {
+      margin-top: 10px;
+      font-size: 30px;
+    }
+
+    .meta {
+      margin-top: 10px;
+      color: var(--muted);
+      line-height: 1.55;
+      font-size: 14px;
+    }
+
+    .print-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 12px;
+    }
+
+    .button {
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 10px 16px;
+      background: white;
+      color: var(--ink);
+      text-decoration: none;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      cursor: pointer;
+    }
+
+    .grid {
+      display: grid;
+      gap: 14px;
+    }
+
+    .summary-grid {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      margin-top: 22px;
+    }
+
+    .panel {
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      padding: 18px;
+      background: var(--panel);
+    }
+
+    .metric-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.14em;
+      color: var(--muted);
+    }
+
+    .metric-value {
+      margin-top: 8px;
+      font-size: 28px;
+      font-weight: 700;
+    }
+
+    .section {
+      margin-top: 20px;
+    }
+
+    .section-title {
+      margin-bottom: 12px;
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    .items {
+      display: grid;
+      gap: 12px;
+    }
+
+    .item {
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 16px 18px;
+      background: white;
+    }
+
+    .row {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      align-items: flex-start;
+    }
+
+    .name {
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    .category {
+      margin-top: 6px;
+      font-size: 12px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .details {
+      margin-top: 8px;
+      font-size: 14px;
+      color: var(--muted);
+    }
+
+    .amount {
+      font-size: 18px;
+      font-weight: 700;
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    .comment-panel {
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 16px 18px;
+      background: var(--panel);
+      line-height: 1.6;
+    }
+
+    @media print {
+      .print-actions {
+        display: none;
+      }
+
+      .page {
+        max-width: none;
+        padding: 20px 16px 28px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <section class="topbar">
+      <div>
+        <p class="brand">{{ project_name }}</p>
+        <h1>Печатная форма заказа {{ order.order_number }}</h1>
+        <div class="meta">
+          <p>Источник: {{ order.get_source_display }} • {{ order.created_at|date:"d.m.Y H:i" }}</p>
+          <p>Клиент: {{ order.customer_name }}{% if order.phone %} • {{ order.phone }}{% endif %}</p>
+          <p>Статус: {{ order.get_status_display }} • Оплата: {{ order.get_payment_status_display }}{% if order.payment_method %} • {{ order.get_payment_method_display }}{% endif %}</p>
+          {% if payload.created_by_display %}
+            <p>Стойка: {{ payload.created_by_display }}</p>
+          {% endif %}
+          {% if payload.kitchen_actor_display %}
+            <p>Кухня: {{ payload.kitchen_actor_display }}</p>
+          {% endif %}
+          {% if order.paid_at %}
+            <p>Оплачен: {{ order.paid_at|date:"d.m.Y H:i" }}</p>
+          {% endif %}
+          {% if order.refunded_at %}
+            <p>Возврат: {{ order.refunded_at|date:"d.m.Y H:i" }}</p>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="print-actions">
+        <button class="button" type="button" onclick="window.print()">Печать</button>
+        <a class="button" href="{{ kitchen_ticket_url }}" target="_blank" rel="noreferrer">Кухонный талон</a>
+        {% if payload.latest_charge %}
+          <a class="button" href="{% url 'backoffice_payment_receipt' payload.latest_charge.id %}" target="_blank" rel="noreferrer">Чек оплаты</a>
+        {% endif %}
+        {% if payload.latest_refund %}
+          <a class="button" href="{% url 'backoffice_payment_receipt' payload.latest_refund.id %}" target="_blank" rel="noreferrer">Чек возврата</a>
+        {% endif %}
+        <a class="button" href="{% url 'backoffice_order_create' %}?order={{ order.order_number }}">К заказам</a>
+      </div>
+    </section>
+
+    <section class="grid summary-grid">
+      <article class="panel">
+        <p class="metric-label">Сумма</p>
+        <p class="metric-value">{{ order.total_amount }} ₽</p>
+      </article>
+      <article class="panel">
+        <p class="metric-label">Строк заказа</p>
+        <p class="metric-value">{{ payload.items_count }}</p>
+      </article>
+      <article class="panel">
+        <p class="metric-label">Единиц</p>
+        <p class="metric-value">{{ payload.total_quantity }}</p>
+        {% if payload.original_total_quantity != payload.total_quantity %}
+          <p class="mt-2 text-sm text-stone-600">изначально {{ payload.original_total_quantity }}</p>
+        {% endif %}
+      </article>
+      <article class="panel">
+        <p class="metric-label">Ккал</p>
+        <p class="metric-value">{{ payload.total_calories|floatformat:0 }}</p>
+      </article>
+    </section>
+
+    {% if payload.successful_charges_total > 0 %}
+      <section class="section">
+        <h2 class="section-title">Платежный прогресс</h2>
+        <div class="comment-panel">
+          <p>Внесено: {{ payload.net_paid_total }} ₽ из {{ order.total_amount }} ₽</p>
+          {% if payload.remaining_payment_amount > 0 %}
+            <p>Осталось к оплате: {{ payload.remaining_payment_amount }} ₽</p>
+          {% endif %}
+          {% if payload.has_split_payment %}
+            <p>Заказ закрывается несколькими платежами.</p>
+          {% endif %}
+        </div>
+      </section>
+    {% endif %}
+
+    {% if payload.latest_charge %}
+      <section class="section">
+        <h2 class="section-title">Последняя успешная оплата</h2>
+        <div class="comment-panel">
+          <p>{{ payload.latest_charge.number }} • {{ payload.latest_charge.get_payment_method_display }} • {{ payload.latest_charge.amount }} ₽</p>
+          <p>
+            {{ payload.latest_charge.provider_label }}
+            {% if payload.latest_charge.external_reference %} • {{ payload.latest_charge.external_reference }}{% endif %}
+            {% if payload.latest_charge.processed_by %} • {{ payload.latest_charge.processed_by.get_username }}{% endif %}
+            • {{ payload.latest_charge.processed_at|date:"d.m.Y H:i" }}
+          </p>
+        </div>
+      </section>
+    {% endif %}
+
+    {% if payload.latest_refund %}
+      <section class="section">
+        <h2 class="section-title">Последний успешный возврат</h2>
+        <div class="comment-panel">
+          <p>{{ payload.latest_refund.number }} • {{ payload.latest_refund.get_payment_method_display }} • -{{ payload.latest_refund.amount }} ₽</p>
+          <p>
+            {{ payload.latest_refund.provider_label }}
+            {% if payload.latest_refund.external_reference %} • {{ payload.latest_refund.external_reference }}{% endif %}
+            {% if payload.latest_refund.processed_by %} • {{ payload.latest_refund.processed_by.get_username }}{% endif %}
+            • {{ payload.latest_refund.processed_at|date:"d.m.Y H:i" }}
+          </p>
+        </div>
+      </section>
+    {% endif %}
+
+    <section class="section">
+      <h2 class="section-title">Позиции заказа</h2>
+      <div class="items">
+        {% for item in payload.items %}
+          <article class="item">
+            <div class="row">
+              <div>
+                <p class="name">{{ item.menu_item_name }}</p>
+                {% if item.menu_item.category %}
+                  <p class="category">{{ item.menu_item.category.name }}</p>
+                {% endif %}
+                <p class="details">
+                  {{ item.quantity }} шт • {{ item.unit_price }} ₽ за единицу
+                  {% if item.has_adjustments %} • активно {{ item.active_quantity }}{% endif %}
+                  {% if item.menu_item.output_weight %} • Выход {{ item.menu_item.output_weight }}{% endif %}
+                </p>
+                {% if item.has_adjustments %}
+                  <p class="category">{{ item.adjustment_summary }}</p>
+                {% endif %}
+              </div>
+              <div class="amount">
+                {{ item.line_total }} ₽
+              </div>
+            </div>
+          </article>
+        {% endfor %}
+      </div>
+    </section>
+
+    {% if order.comment %}
+      <section class="section">
+        <h2 class="section-title">Комментарий к заказу</h2>
+        <div class="comment-panel">
+          {{ order.comment }}
+        </div>
+      </section>
+    {% endif %}
+
+    {% if payload.payments %}
+      <section class="section">
+        <h2 class="section-title">Платежные операции</h2>
+        <div class="items">
+          {% for payment in payload.payments %}
+            <article class="item">
+              <div class="row">
+                <div>
+                  <p class="name">{{ payment.number }}</p>
+                  <p class="details">
+                    {{ payment.get_operation_type_display }} • {{ payment.get_status_display }} • {{ payment.get_payment_method_display }} • {{ payment.provider_label }}
+                  </p>
+                  <p class="details">
+                    {{ payment.processed_at|date:"d.m.Y H:i" }}
+                    {% if payment.external_reference %} • {{ payment.external_reference }}{% endif %}
+                    {% if payment.processed_by %} • {{ payment.processed_by.get_username }}{% endif %}
+                  </p>
+                  <p class="details">
+                    <a href="{% url 'backoffice_payment_receipt' payment.id %}" target="_blank" rel="noreferrer">Открыть чек операции</a>
+                  </p>
+                </div>
+                <div class="amount">
+                  {% if payment.is_refund %}-{% endif %}{{ payment.amount }} ₽
+                </div>
+              </div>
+            </article>
+          {% endfor %}
+        </div>
+      </section>
+    {% endif %}
+  </main>
+</body>
+</html>

@@ -1,0 +1,121 @@
+<section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
+  <div class="flex items-center justify-between gap-4">
+    <h2 class="text-2xl font-semibold text-ink-900">Активная очередь</h2>
+    <span class="rounded-full bg-stone-100 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-stone-500">
+      live workflow
+    </span>
+  </div>
+
+  <div class="mt-5 space-y-4">
+    {% for order in active_orders %}
+      <article class="rounded-[1.75rem] border border-stone-200/70 bg-stone-50/80 p-5">
+        <div class="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <h3 class="text-xl font-semibold text-ink-900">{{ order.order_number }}</h3>
+              <span class="rounded-full bg-white px-3 py-1 text-xs font-semibold uppercase tracking-[0.12em] text-stone-500">
+                {{ order.get_status_display }}
+              </span>
+              <span class="rounded-full px-3 py-1 text-xs font-semibold uppercase tracking-[0.12em] {% if order.payment_status == 'paid' %}bg-brand-100 text-brand-700{% else %}bg-accent-500/15 text-accent-700{% endif %}">
+                {{ order.get_payment_status_display }}
+              </span>
+            </div>
+            <p class="mt-2 text-sm text-stone-700">{{ order.customer_name }}{% if order.phone %} • {{ order.phone }}{% endif %}</p>
+            <p class="mt-1 text-xs text-stone-500">
+              {% if order.created_by %}Стойка: {{ order.created_by.get_username }}{% else %}Стойка: не указана{% endif %}
+              {% if order.kitchen_actor %} • Кухня: {{ order.kitchen_actor.get_username }}{% endif %}
+              {% if order.payment_method %} • {{ order.get_payment_method_display }}{% endif %}
+            </p>
+            {% if order.comment %}
+              <p class="mt-2 rounded-2xl bg-white px-3 py-2 text-sm text-stone-700">{{ order.comment }}</p>
+            {% endif %}
+          </div>
+          <div class="text-right text-sm text-stone-600">
+            <p>{{ order.total_amount }} ₽</p>
+            <p>{{ order.created_at|date:"d.m.Y H:i" }}</p>
+          </div>
+        </div>
+
+        <div class="mt-4 grid gap-3 md:grid-cols-2">
+          {% for item in order.items.all %}
+            {% if item.active_quantity > 0 %}
+              <div class="rounded-3xl border border-stone-200/70 bg-white px-4 py-3 text-sm text-stone-700">
+                <span class="font-semibold text-ink-900">{{ item.menu_item_name }}</span>
+                <span class="ml-2">x {{ item.active_quantity }}</span>
+              </div>
+            {% endif %}
+          {% endfor %}
+        </div>
+
+        <div class="mt-4 flex flex-wrap gap-3">
+          <a href="{% url 'backoffice_kitchen_ticket' order.id %}" target="_blank" rel="noreferrer" class="rounded-full border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-stone-700 transition hover:border-brand-500 hover:text-brand-700">
+            Кухонный талон
+          </a>
+          {% if order.latest_successful_charge %}
+            <a href="{% url 'backoffice_payment_receipt' order.latest_successful_charge.id %}" target="_blank" rel="noreferrer" class="rounded-full border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-stone-700 transition hover:border-brand-500 hover:text-brand-700">
+              Чек оплаты
+            </a>
+          {% endif %}
+          {% if order.latest_successful_refund %}
+            <a href="{% url 'backoffice_payment_receipt' order.latest_successful_refund.id %}" target="_blank" rel="noreferrer" class="rounded-full border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-stone-700 transition hover:border-accent-500 hover:text-accent-700">
+              Чек возврата
+            </a>
+          {% endif %}
+          {% if order.status == "new" %}
+            <form method="post" action="{% url 'backoffice_order_payment' order.id %}" class="flex flex-wrap gap-2">
+              {% csrf_token %}
+              <input type="hidden" name="next" value="{% url 'backoffice_kitchen' %}">
+              <select name="payment_method" class="rounded-full border border-stone-300 bg-white px-4 py-2 text-sm text-stone-700 outline-none transition focus:border-brand-500">
+                {% for value, label in payment_method_choices %}
+                  <option value="{{ value }}">{{ label }}</option>
+                {% endfor %}
+              </select>
+              <input type="text" name="external_reference" placeholder="Чек" class="rounded-full border border-stone-300 bg-white px-4 py-2 text-sm text-stone-700 outline-none transition focus:border-brand-500">
+              <button type="submit" name="outcome" value="captured" class="rounded-full border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-stone-700 transition hover:border-brand-500 hover:text-brand-700">
+                Оплата прошла
+              </button>
+              <button type="submit" name="outcome" value="declined" class="rounded-full border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-stone-700 transition hover:border-accent-500 hover:text-accent-700">
+                Отказ
+              </button>
+            </form>
+            <form method="post" action="{% url 'backoffice_order_status' order.id %}">
+              {% csrf_token %}
+              <input type="hidden" name="status" value="preparing">
+              <button type="submit" class="rounded-full bg-brand-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-700">
+                Взять в работу
+              </button>
+            </form>
+          {% elif order.status == "paid" %}
+            <form method="post" action="{% url 'backoffice_order_status' order.id %}">
+              {% csrf_token %}
+              <input type="hidden" name="status" value="preparing">
+              <button type="submit" class="rounded-full bg-brand-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-700">
+                Начать готовить
+              </button>
+            </form>
+          {% elif order.status == "preparing" %}
+            <form method="post" action="{% url 'backoffice_order_status' order.id %}">
+              {% csrf_token %}
+              <input type="hidden" name="status" value="ready">
+              <button type="submit" class="rounded-full bg-accent-500 px-4 py-2 text-sm font-semibold text-ink-900 transition hover:bg-[#f0aa48]">
+                Отметить готовым
+              </button>
+            </form>
+          {% elif order.status == "ready" %}
+            <form method="post" action="{% url 'backoffice_order_status' order.id %}">
+              {% csrf_token %}
+              <input type="hidden" name="status" value="completed">
+              <button type="submit" class="rounded-full bg-ink-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-black">
+                Выдан гостю
+              </button>
+            </form>
+          {% endif %}
+        </div>
+      </article>
+    {% empty %}
+      <p class="rounded-3xl border border-dashed border-stone-300 px-4 py-5 text-sm text-stone-600">
+        Активных заказов нет. Очередь кухни сейчас пустая.
+      </p>
+    {% endfor %}
+  </div>
+</section>

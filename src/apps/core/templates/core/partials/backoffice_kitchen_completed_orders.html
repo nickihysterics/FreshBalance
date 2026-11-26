@@ -1,0 +1,38 @@
+<section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
+  <h2 class="text-2xl font-semibold text-ink-900">Недавно завершены</h2>
+  <div class="mt-5 space-y-3">
+    {% for order in completed_orders %}
+      <article class="rounded-3xl border border-stone-200/70 bg-stone-50/80 p-4">
+        <div class="flex items-center justify-between gap-3">
+          <h3 class="text-base font-semibold text-ink-900">{{ order.order_number }}</h3>
+          <span class="rounded-full bg-white px-3 py-1 text-xs font-semibold uppercase tracking-[0.12em] text-stone-500">
+            {{ order.updated_at|date:"H:i" }}
+          </span>
+        </div>
+        <p class="mt-2 text-sm text-stone-700">{{ order.customer_name }} • {{ order.total_amount }} ₽</p>
+        <p class="mt-1 text-xs text-stone-500">
+          {% if order.payment_method %}{{ order.get_payment_method_display }}{% endif %}
+          {% if order.payment_method and order.kitchen_actor %} • {% endif %}
+          {% if order.kitchen_actor %}Кухню вел {{ order.kitchen_actor.get_username }}{% endif %}
+        </p>
+        <a href="{% url 'backoffice_kitchen_ticket' order.id %}" target="_blank" rel="noreferrer" class="mt-3 inline-flex rounded-full border border-stone-300 bg-white px-3 py-2 text-xs font-semibold uppercase tracking-[0.12em] text-stone-600 transition hover:border-brand-500 hover:text-brand-700">
+          Повторить талон
+        </a>
+        {% if order.latest_successful_charge %}
+          <a href="{% url 'backoffice_payment_receipt' order.latest_successful_charge.id %}" target="_blank" rel="noreferrer" class="mt-3 inline-flex rounded-full border border-stone-300 bg-white px-3 py-2 text-xs font-semibold uppercase tracking-[0.12em] text-stone-600 transition hover:border-brand-500 hover:text-brand-700">
+            Чек оплаты
+          </a>
+        {% endif %}
+        {% if order.latest_successful_refund %}
+          <a href="{% url 'backoffice_payment_receipt' order.latest_successful_refund.id %}" target="_blank" rel="noreferrer" class="mt-3 inline-flex rounded-full border border-stone-300 bg-white px-3 py-2 text-xs font-semibold uppercase tracking-[0.12em] text-stone-600 transition hover:border-accent-500 hover:text-accent-700">
+            Чек возврата
+          </a>
+        {% endif %}
+      </article>
+    {% empty %}
+      <p class="rounded-3xl border border-dashed border-stone-300 px-4 py-5 text-sm text-stone-600">
+        Завершенных заказов пока нет.
+      </p>
+    {% endfor %}
+  </div>
+</section>

@@ -1,0 +1,1008 @@
+{% extends "base.html" %}
+
+{% block title %}FreshBalance | Статус заказа{% endblock %}
+
+{% block body_class %}min-h-screen bg-[radial-gradient(circle_at_top_left,_rgba(31,143,87,0.18),_transparent_28%),linear-gradient(180deg,_#f8f3eb_0%,_#f2ebdf_100%)] text-ink-900{% endblock %}
+
+{% block content %}
+<div class="w-full px-2 py-6 sm:px-3 lg:px-4">
+  <div class="pointer-events-none fixed right-4 top-4 z-50 w-[min(92vw,24rem)]">
+    <div
+      class="hidden translate-y-2 rounded-[1.75rem] border bg-white/95 p-4 shadow-2xl transition duration-300"
+      data-toast-region
+      data-initial-attention-kind="{{ customer_attention.kind|default:'' }}"
+      data-initial-attention-theme="{{ customer_attention.theme|default:'' }}"
+      data-initial-attention-title="{{ customer_attention.title|default:'' }}"
+      data-initial-attention-message="{{ customer_attention.message|default:'' }}"
+      data-initial-attention-highlight="{% if customer_attention and customer_attention.highlight %}true{% else %}false{% endif %}"
+    >
+      <p class="text-[11px] font-semibold uppercase tracking-[0.18em]" data-toast-eyebrow>Статус обновлен</p>
+      <h2 class="mt-2 text-lg font-semibold text-ink-900" data-toast-title></h2>
+      <p class="mt-2 text-sm leading-6 text-stone-700" data-toast-message></p>
+    </div>
+  </div>
+
+  <header class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_20px_60px_rgba(76,62,45,0.12)] backdrop-blur xl:p-8">
+    <div class="flex flex-col gap-4 border-b border-stone-200/70 pb-5 sm:flex-row sm:items-center sm:justify-between">
+      <div>
+        <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Order tracking</p>
+        <h1 class="mt-2 text-3xl font-semibold text-ink-900 sm:text-4xl">Статус заказа гостя</h1>
+        <p class="mt-2 text-sm text-stone-700">Проверка статуса, состава и клиентского fake-чека по номеру заказа.</p>
+      </div>
+      <div class="flex flex-wrap gap-3">
+        <a class="inline-flex rounded-full border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-stone-700 transition hover:border-brand-500 hover:text-brand-700" href="{% url 'home' %}">
+          К меню
+        </a>
+        {% if order and payload.latest_charge %}
+          <a class="inline-flex rounded-full bg-ink-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-black" href="{{ public_links.receipt_short_path }}" target="_blank" rel="noreferrer">
+            Чек оплаты
+          </a>
+        {% endif %}
+      </div>
+    </div>
+
+    <form method="get" class="mt-6 grid gap-3 md:grid-cols-[1fr_auto]">
+      <input
+        type="text"
+        name="number"
+        value="{{ lookup_number }}"
+        placeholder="Введите номер заказа"
+        class="w-full rounded-2xl border border-stone-300/70 bg-white px-4 py-3 text-sm text-ink-900 shadow-sm outline-none transition focus:border-brand-500"
+      >
+      <button type="submit" class="rounded-2xl border border-stone-300 bg-white px-5 py-3 text-sm font-semibold uppercase tracking-[0.12em] text-stone-700 transition hover:border-brand-500 hover:text-brand-700">
+        Найти заказ
+      </button>
+    </form>
+  </header>
+
+  {% if lookup_failed %}
+    <section class="mt-6 rounded-[2rem] border border-accent-500/20 bg-white/85 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
+      <p class="text-xs uppercase tracking-[0.24em] text-accent-700">Номер не найден</p>
+      <p class="mt-3 text-sm leading-6 text-stone-700">
+        Заказ с номером <span class="font-semibold text-ink-900">{{ lookup_number }}</span> не найден в публичном контуре. Проверьте номер и повторите поиск.
+      </p>
+    </section>
+  {% elif order %}
+    <section class="mt-6 grid gap-6 xl:grid-cols-[1.2fr_0.8fr]">
+      <div class="space-y-6">
+        <section
+          class="rounded-[2rem] border border-brand-500/20 bg-white/90 p-6 shadow-[0_20px_50px_rgba(31,143,87,0.12)] transition"
+          data-order-tracker
+          data-order-number="{{ order.order_number }}"
+          data-live-url="{% url 'public_order_status_live' %}"
+          data-sse-url="{% url 'public_order_status_stream' %}"
+          data-ws-path="/ws/orders/status/{{ order.order_number }}/"
+          data-is-final="{% if order.status == 'completed' or order.status == 'cancelled' or order.payment_status == 'refunded' %}true{% else %}false{% endif %}"
+          data-initial-status="{{ order.status }}"
+          data-initial-payment-status="{{ order.payment_status }}"
+          data-initial-attention-kind="{{ customer_attention.kind|default:'' }}"
+        >
+          <div class="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+            <div>
+              <div class="flex flex-wrap items-center gap-3">
+                <p class="text-xs uppercase tracking-[0.24em] text-brand-700" data-order-headline>{{ journey.headline }}</p>
+                <span class="rounded-full bg-brand-50 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-brand-700" data-live-badge>
+                  live каждые 15 сек
+                </span>
+              </div>
+              <h2 class="mt-3 text-2xl font-semibold text-ink-900">{{ order.order_number }}</h2>
+              <p class="mt-2 text-sm text-stone-700" data-order-note>{{ journey.note }}</p>
+              <p class="mt-3 text-xs text-stone-500">
+                Клиент: {{ order.customer_name }}{% if order.phone %} • {{ order.phone }}{% endif %}
+              </p>
+            </div>
+            <div class="rounded-3xl bg-stone-50 px-5 py-4 text-sm text-stone-700">
+              <p>Сумма: {{ order.total_amount }} ₽</p>
+              <p class="mt-1">Оплата: <span data-payment-status-label>{{ order.get_payment_status_display }}</span></p>
+              <p class="mt-1">Статус: <span data-order-status-label>{{ order.get_status_display }}</span></p>
+              <p class="mt-2 text-xs text-stone-500">Обновлено: <span data-order-updated-at>{{ order.updated_at|date:"d.m.Y H:i" }}</span></p>
+            </div>
+          </div>
+
+          <div class="mt-6 grid gap-3 md:grid-cols-4" data-order-steps>
+            {% for step in journey.steps %}
+              <article
+                class="rounded-3xl border {% if step.done %}border-brand-500/20 bg-brand-50{% else %}border-stone-200/70 bg-stone-50/80{% endif %} px-4 py-4"
+                data-step-card
+                data-step-index="{{ forloop.counter0 }}"
+                data-step-done="{% if step.done %}true{% else %}false{% endif %}"
+              >
+                <p class="text-xs uppercase tracking-[0.12em] {% if step.done %}text-brand-700{% else %}text-stone-500{% endif %}" data-step-label-prefix>
+                  Этап {{ forloop.counter }}
+                </p>
+                <p class="mt-2 text-sm font-semibold {% if step.done %}text-ink-900{% else %}text-stone-600{% endif %}" data-step-title>
+                  {{ step.label }}
+                </p>
+              </article>
+            {% endfor %}
+          </div>
+        </section>
+
+        <section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
+          <div class="mb-4 flex items-center justify-between gap-3">
+            <div>
+              <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Следующий шаг</p>
+              <h2 class="mt-2 text-2xl font-semibold text-ink-900">Что делать сейчас</h2>
+            </div>
+            <p class="text-xs uppercase tracking-[0.12em] text-stone-500">клиентская инструкция</p>
+          </div>
+          <div
+            class="rounded-[1.75rem] border p-5 transition {% if customer_action.theme == 'accent' %}border-accent-500/20 bg-accent-500/10{% elif customer_action.theme == 'stone' %}border-stone-200/70 bg-stone-50/80{% else %}border-brand-500/20 bg-brand-50/70{% endif %}"
+            data-action-panel
+            data-action-theme="{{ customer_action.theme }}"
+          >
+            <p class="text-xs uppercase tracking-[0.24em] {% if customer_action.theme == 'accent' %}text-accent-700{% elif customer_action.theme == 'stone' %}text-stone-500{% else %}text-brand-700{% endif %}" data-action-eyebrow>{{ customer_action.eyebrow }}</p>
+            <h2 class="mt-3 text-2xl font-semibold text-ink-900" data-action-title>{{ customer_action.title }}</h2>
+            <p class="mt-3 text-sm leading-6 text-stone-700" data-action-description>{{ customer_action.description }}</p>
+            <p class="mt-4 text-xs uppercase tracking-[0.12em] text-stone-500" data-action-hint>{{ customer_action.hint }}</p>
+          </div>
+        </section>
+
+        <section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
+          <div class="flex items-center justify-between gap-4">
+            <div>
+              <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Состав заказа</p>
+              <h2 class="mt-2 text-2xl font-semibold text-ink-900">Что входит в заказ</h2>
+            </div>
+            <p class="text-sm text-stone-600">{{ payload.items_count }} поз. / {{ payload.total_quantity }} ед.</p>
+          </div>
+
+          <div class="mt-5 space-y-3">
+            {% for item in payload.items %}
+              <article class="rounded-3xl border border-stone-200/70 bg-stone-50/80 p-4">
+                <div class="flex items-center justify-between gap-3">
+                  <div>
+                    <h3 class="text-base font-semibold text-ink-900">{{ item.menu_item_name }}</h3>
+                    <p class="mt-1 text-xs text-stone-500">
+                      {{ item.quantity }} шт • {{ item.unit_price }} ₽
+                    </p>
+                  </div>
+                  <p class="text-sm font-semibold text-ink-900">{{ item.line_total }} ₽</p>
+                </div>
+              </article>
+            {% endfor %}
+          </div>
+        </section>
+      </div>
+
+      <div class="space-y-6">
+        <section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
+          <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Реквизиты</p>
+          <div class="mt-4 space-y-4 text-sm text-stone-700">
+            <div class="rounded-3xl border border-stone-200/70 bg-stone-50/80 px-4 py-3" data-created-card>
+              <p class="text-xs uppercase tracking-[0.12em] text-stone-500">Создан</p>
+              <p class="mt-2 font-semibold text-ink-900" data-created-at>{{ order.created_at|date:"d.m.Y H:i" }}</p>
+            </div>
+            <div class="{% if not order.paid_at %}hidden {% endif %}rounded-3xl border border-stone-200/70 bg-stone-50/80 px-4 py-3" data-payment-card>
+              <p class="text-xs uppercase tracking-[0.12em] text-stone-500">Оплата</p>
+              <p class="mt-2 font-semibold text-ink-900" data-payment-time>{{ order.paid_at|date:"d.m.Y H:i" }}</p>
+              <p class="mt-1 text-xs text-stone-500" data-payment-method>{% if order.payment_method %}{{ order.get_payment_method_display }}{% endif %}</p>
+              <p class="mt-1 text-xs text-stone-500" data-payment-number>{% if payload.latest_charge %}{{ payload.latest_charge.number }} • {{ payload.latest_charge.provider_label }}{% endif %}</p>
+            </div>
+            <div class="{% if not payload.latest_refund %}hidden {% endif %}rounded-3xl border border-accent-500/20 bg-accent-500/10 px-4 py-3" data-refund-card>
+              <p class="text-xs uppercase tracking-[0.12em] text-accent-700">Возврат</p>
+              <p class="mt-2 font-semibold text-ink-900" data-refund-time>{% if payload.latest_refund %}{{ payload.latest_refund.processed_at|date:"d.m.Y H:i" }}{% endif %}</p>
+              <p class="mt-1 text-xs text-stone-500" data-refund-number>{% if payload.latest_refund %}{{ payload.latest_refund.number }}{% endif %}</p>
+            </div>
+            <div class="{% if not order.comment %}hidden {% endif %}rounded-3xl border border-stone-200/70 bg-stone-50/80 px-4 py-3" data-comment-card>
+              <p class="text-xs uppercase tracking-[0.12em] text-stone-500">Комментарий</p>
+              <p class="mt-2 text-sm leading-6 text-stone-700" data-comment-text>{{ order.comment }}</p>
+            </div>
+          </div>
+        </section>
+
+        <section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
+          <div class="flex items-center justify-between gap-3">
+            <div>
+              <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Уведомления</p>
+              <h2 class="mt-2 text-2xl font-semibold text-ink-900">Сигнал по статусу</h2>
+            </div>
+            <p class="text-xs uppercase tracking-[0.12em] text-stone-500">браузер</p>
+          </div>
+          <div
+            class="mt-5 rounded-[1.75rem] border border-brand-500/20 bg-brand-50/70 p-5 transition"
+            data-browser-notify-panel
+          >
+            <p class="text-xs uppercase tracking-[0.24em] text-brand-700" data-browser-notify-status>Ожидает разрешения</p>
+            <h3 class="mt-3 text-xl font-semibold text-ink-900">Уведомления браузера</h3>
+            <p class="mt-3 text-sm leading-6 text-stone-700" data-browser-notify-description>
+              Разрешите уведомления, и FreshBalance подаст системный сигнал, если заказ будет готов, отменен или переведен в возврат.
+            </p>
+            <button
+              type="button"
+              class="mt-5 rounded-2xl bg-ink-900 px-4 py-3 text-center text-sm font-semibold uppercase tracking-[0.12em] text-white transition hover:bg-black"
+              data-browser-notify-button
+            >
+              Включить уведомления
+            </button>
+          </div>
+        </section>
+
+        <section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
+          <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Действия</p>
+          <div class="mt-4 flex flex-col gap-3">
+            <a href="{{ public_links.receipt_short_path }}" target="_blank" rel="noreferrer" class="{% if not payload.latest_charge %}hidden {% endif %}rounded-2xl bg-ink-900 px-4 py-3 text-center text-sm font-semibold uppercase tracking-[0.12em] text-white transition hover:bg-black" data-receipt-action>
+              Открыть чек оплаты
+            </a>
+            <a href="{% url 'home' %}" class="rounded-2xl border border-stone-300 bg-white px-4 py-3 text-center text-sm font-semibold uppercase tracking-[0.12em] text-stone-700 transition hover:border-brand-500 hover:text-brand-700">
+              Вернуться к меню
+            </a>
+          </div>
+          <div class="mt-5 grid gap-4">
+            <article class="rounded-3xl border border-stone-200/70 bg-stone-50/80 p-4">
+              <p class="text-xs uppercase tracking-[0.12em] text-stone-500">Короткая ссылка на статус</p>
+              <a href="{{ public_links.status_short_path }}" class="mt-3 block break-all text-sm font-semibold text-brand-700 hover:text-brand-900">
+                {{ public_links.status_short_path }}
+              </a>
+              <div class="mt-4 w-36 rounded-2xl bg-white p-2 shadow-sm">
+                {{ public_links.status_qr_svg|safe }}
+              </div>
+            </article>
+            {% if public_links.receipt_short_path %}
+              <article class="rounded-3xl border border-stone-200/70 bg-stone-50/80 p-4">
+                <p class="text-xs uppercase tracking-[0.12em] text-stone-500">Короткая ссылка на чек</p>
+                <a href="{{ public_links.receipt_short_path }}" target="_blank" rel="noreferrer" class="mt-3 block break-all text-sm font-semibold text-brand-700 hover:text-brand-900">
+                  {{ public_links.receipt_short_path }}
+                </a>
+                <div class="mt-4 w-36 rounded-2xl bg-white p-2 shadow-sm">
+                  {{ public_links.receipt_qr_svg|safe }}
+                </div>
+              </article>
+            {% endif %}
+          </div>
+        </section>
+      </div>
+    </section>
+  {% else %}
+    <section class="mt-6 rounded-[2rem] border border-white/60 bg-white/85 p-8 text-center shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
+      <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Пока без номера</p>
+      <h2 class="mt-3 text-2xl font-semibold text-ink-900">Введите номер заказа</h2>
+      <p class="mt-3 text-sm leading-6 text-stone-700">
+        После fake-оплаты FreshBalance выдает номер заказа. По нему открывается текущий статус и клиентский чек.
+      </p>
+    </section>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+  {% if order %}
+    <script>
+      (() => {
+        const tracker = document.querySelector("[data-order-tracker]");
+        if (!tracker) return;
+
+        const orderNumber = tracker.dataset.orderNumber;
+        const liveUrl = tracker.dataset.liveUrl;
+        const sseUrl = tracker.dataset.sseUrl;
+        const wsPath = tracker.dataset.wsPath;
+        const liveBadge = tracker.querySelector("[data-live-badge]");
+        const headlineNode = tracker.querySelector("[data-order-headline]");
+        const noteNode = tracker.querySelector("[data-order-note]");
+        const statusNode = tracker.querySelector("[data-order-status-label]");
+        const paymentStatusNode = tracker.querySelector("[data-payment-status-label]");
+        const updatedAtNode = tracker.querySelector("[data-order-updated-at]");
+        const stepCards = Array.from(tracker.querySelectorAll("[data-step-card]"));
+        const actionPanel = document.querySelector("[data-action-panel]");
+        const actionEyebrowNode = document.querySelector("[data-action-eyebrow]");
+        const actionTitleNode = document.querySelector("[data-action-title]");
+        const actionDescriptionNode = document.querySelector("[data-action-description]");
+        const actionHintNode = document.querySelector("[data-action-hint]");
+        const createdAtNode = document.querySelector("[data-created-at]");
+        const paymentCard = document.querySelector("[data-payment-card]");
+        const paymentTimeNode = document.querySelector("[data-payment-time]");
+        const paymentMethodNode = document.querySelector("[data-payment-method]");
+        const paymentNumberNode = document.querySelector("[data-payment-number]");
+        const refundCard = document.querySelector("[data-refund-card]");
+        const refundTimeNode = document.querySelector("[data-refund-time]");
+        const refundNumberNode = document.querySelector("[data-refund-number]");
+        const commentCard = document.querySelector("[data-comment-card]");
+        const commentTextNode = document.querySelector("[data-comment-text]");
+        const receiptAction = document.querySelector("[data-receipt-action]");
+        const toastRegion = document.querySelector("[data-toast-region]");
+        const toastEyebrowNode = document.querySelector("[data-toast-eyebrow]");
+        const toastTitleNode = document.querySelector("[data-toast-title]");
+        const toastMessageNode = document.querySelector("[data-toast-message]");
+        const browserNotifyPanel = document.querySelector("[data-browser-notify-panel]");
+        const browserNotifyStatusNode = document.querySelector("[data-browser-notify-status]");
+        const browserNotifyDescriptionNode = document.querySelector("[data-browser-notify-description]");
+        const browserNotifyButton = document.querySelector("[data-browser-notify-button]");
+        let isFinal = tracker.dataset.isFinal === "true";
+        let intervalId = null;
+        let pollTimeoutId = null;
+        let toastTimeoutId = null;
+        let eventSource = null;
+        let sseHandshakeTimeoutId = null;
+        let webSocket = null;
+        let wsHandshakeTimeoutId = null;
+        let lastStatus = tracker.dataset.initialStatus;
+        let lastPaymentStatus = tracker.dataset.initialPaymentStatus;
+        let lastAttentionKind = tracker.dataset.initialAttentionKind;
+        let lastBrowserNotificationKey = "";
+        let sseConnectedOnce = false;
+        let websocketConnectedOnce = false;
+        const browserNotificationSupported = "Notification" in window;
+        const websocketSupported = "WebSocket" in window;
+        const browserNotificationStorageKey = `freshbalance:public-order-notify:${orderNumber}`;
+
+        const initialAttention =
+          toastRegion && toastRegion.dataset.initialAttentionKind
+            ? {
+                kind: toastRegion.dataset.initialAttentionKind,
+                theme: toastRegion.dataset.initialAttentionTheme || "accent",
+                title: toastRegion.dataset.initialAttentionTitle || "",
+                message: toastRegion.dataset.initialAttentionMessage || "",
+                highlight: toastRegion.dataset.initialAttentionHighlight === "true",
+              }
+            : null;
+        const readNotificationPreference = () => {
+          try {
+            return window.localStorage.getItem(browserNotificationStorageKey) === "enabled";
+          } catch (error) {
+            return false;
+          }
+        };
+        const writeNotificationPreference = (enabled) => {
+          try {
+            if (enabled) {
+              window.localStorage.setItem(browserNotificationStorageKey, "enabled");
+            } else {
+              window.localStorage.removeItem(browserNotificationStorageKey);
+            }
+          } catch (error) {
+            return;
+          }
+        };
+        let browserNotificationEnabled = browserNotificationSupported && readNotificationPreference();
+
+        const actionThemeMap = {
+          brand: {
+            panelAdd: ["border-brand-500/20", "bg-brand-50/70"],
+            panelRemove: ["border-accent-500/20", "bg-accent-500/10", "border-stone-200/70", "bg-stone-50/80"],
+            eyebrowAdd: ["text-brand-700"],
+            eyebrowRemove: ["text-accent-700", "text-stone-500"],
+          },
+          accent: {
+            panelAdd: ["border-accent-500/20", "bg-accent-500/10"],
+            panelRemove: ["border-brand-500/20", "bg-brand-50/70", "border-stone-200/70", "bg-stone-50/80"],
+            eyebrowAdd: ["text-accent-700"],
+            eyebrowRemove: ["text-brand-700", "text-stone-500"],
+          },
+          stone: {
+            panelAdd: ["border-stone-200/70", "bg-stone-50/80"],
+            panelRemove: ["border-brand-500/20", "bg-brand-50/70", "border-accent-500/20", "bg-accent-500/10"],
+            eyebrowAdd: ["text-stone-500"],
+            eyebrowRemove: ["text-brand-700", "text-accent-700"],
+          },
+        };
+        const trackerAttentionMap = {
+          default: {
+            add: [],
+            remove: ["ring-4", "ring-accent-500/20", "ring-stone-300/70", "shadow-2xl", "animate-pulse"],
+          },
+          accent: {
+            add: ["ring-4", "ring-accent-500/20", "shadow-2xl", "animate-pulse"],
+            remove: ["ring-stone-300/70"],
+          },
+          stone: {
+            add: ["ring-4", "ring-stone-300/70", "shadow-2xl"],
+            remove: ["ring-accent-500/20", "animate-pulse"],
+          },
+        };
+        const toastThemeMap = {
+          accent: {
+            add: ["border-accent-500/20", "bg-accent-500/10"],
+            remove: ["border-brand-500/20", "bg-brand-50/90", "border-stone-200/70", "bg-stone-50/95"],
+            eyebrowAdd: ["text-accent-700"],
+            eyebrowRemove: ["text-brand-700", "text-stone-500"],
+          },
+          stone: {
+            add: ["border-stone-200/70", "bg-stone-50/95"],
+            remove: ["border-accent-500/20", "bg-accent-500/10", "border-brand-500/20", "bg-brand-50/90"],
+            eyebrowAdd: ["text-stone-500"],
+            eyebrowRemove: ["text-brand-700", "text-accent-700"],
+          },
+          brand: {
+            add: ["border-brand-500/20", "bg-brand-50/90"],
+            remove: ["border-accent-500/20", "bg-accent-500/10", "border-stone-200/70", "bg-stone-50/95"],
+            eyebrowAdd: ["text-brand-700"],
+            eyebrowRemove: ["text-stone-500", "text-accent-700"],
+          },
+        };
+        const browserNotifyThemeMap = {
+          brand: {
+            panelAdd: ["border-brand-500/20", "bg-brand-50/70"],
+            panelRemove: ["border-accent-500/20", "bg-accent-500/10", "border-stone-200/70", "bg-stone-50/80"],
+            statusAdd: ["text-brand-700"],
+            statusRemove: ["text-accent-700", "text-stone-500"],
+          },
+          accent: {
+            panelAdd: ["border-accent-500/20", "bg-accent-500/10"],
+            panelRemove: ["border-brand-500/20", "bg-brand-50/70", "border-stone-200/70", "bg-stone-50/80"],
+            statusAdd: ["text-accent-700"],
+            statusRemove: ["text-brand-700", "text-stone-500"],
+          },
+          stone: {
+            panelAdd: ["border-stone-200/70", "bg-stone-50/80"],
+            panelRemove: ["border-brand-500/20", "bg-brand-50/70", "border-accent-500/20", "bg-accent-500/10"],
+            statusAdd: ["text-stone-500"],
+            statusRemove: ["text-brand-700", "text-accent-700"],
+          },
+        };
+        const browserNotifyButtonToneMap = {
+          dark: {
+            add: ["bg-ink-900", "text-white", "hover:bg-black"],
+          },
+          secondary: {
+            add: ["border", "border-stone-300", "bg-white", "text-stone-700", "hover:border-brand-500", "hover:text-brand-700"],
+          },
+          muted: {
+            add: ["border", "border-stone-200", "bg-stone-100", "text-stone-500", "cursor-not-allowed"],
+          },
+        };
+        const browserNotifyButtonClasses = [
+          "bg-ink-900",
+          "text-white",
+          "hover:bg-black",
+          "border",
+          "border-stone-300",
+          "bg-white",
+          "text-stone-700",
+          "hover:border-brand-500",
+          "hover:text-brand-700",
+          "border-stone-200",
+          "bg-stone-100",
+          "text-stone-500",
+          "cursor-not-allowed",
+        ];
+        const liveBadgeClasses = [
+          "bg-brand-50",
+          "text-brand-700",
+          "bg-accent-500/10",
+          "text-accent-700",
+          "bg-stone-100",
+          "text-stone-600",
+        ];
+
+        const applyStepState = (card, isDone) => {
+          const prefixNode = card.querySelector("[data-step-label-prefix]");
+          const titleNode = card.querySelector("[data-step-title]");
+          card.dataset.stepDone = isDone ? "true" : "false";
+          card.classList.toggle("border-brand-500/20", isDone);
+          card.classList.toggle("bg-brand-50", isDone);
+          card.classList.toggle("border-stone-200/70", !isDone);
+          card.classList.toggle("bg-stone-50/80", !isDone);
+          if (prefixNode) {
+            prefixNode.classList.toggle("text-brand-700", isDone);
+            prefixNode.classList.toggle("text-stone-500", !isDone);
+          }
+          if (titleNode) {
+            titleNode.classList.toggle("text-ink-900", isDone);
+            titleNode.classList.toggle("text-stone-600", !isDone);
+          }
+        };
+
+        const applyActionState = (action) => {
+          if (!actionPanel || !action) return;
+          const theme = actionThemeMap[action.theme] || actionThemeMap.brand;
+          actionPanel.dataset.actionTheme = action.theme;
+          actionPanel.classList.remove(...theme.panelRemove);
+          actionPanel.classList.add(...theme.panelAdd);
+          if (actionEyebrowNode) {
+            actionEyebrowNode.textContent = action.eyebrow;
+            actionEyebrowNode.classList.remove(...theme.eyebrowRemove);
+            actionEyebrowNode.classList.add(...theme.eyebrowAdd);
+          }
+          if (actionTitleNode) actionTitleNode.textContent = action.title;
+          if (actionDescriptionNode) actionDescriptionNode.textContent = action.description;
+          if (actionHintNode) actionHintNode.textContent = action.hint;
+        };
+        const applyPaymentMeta = (paymentMeta) => {
+          if (!paymentMeta) return;
+          if (createdAtNode && paymentMeta.created_at) {
+            createdAtNode.textContent = paymentMeta.created_at;
+          }
+          if (paymentCard) {
+            const latestCharge = paymentMeta.latest_charge || null;
+            paymentCard.classList.toggle("hidden", !paymentMeta.paid_at);
+            if (paymentTimeNode) paymentTimeNode.textContent = paymentMeta.paid_at || "";
+            if (paymentMethodNode) paymentMethodNode.textContent = paymentMeta.payment_method_label || "";
+            if (paymentNumberNode) {
+              paymentNumberNode.textContent = latestCharge
+                ? `${latestCharge.number} • ${latestCharge.provider_label}`
+                : "";
+            }
+          }
+          if (refundCard) {
+            const latestRefund = paymentMeta.latest_refund || null;
+            refundCard.classList.toggle("hidden", !latestRefund);
+            if (refundTimeNode) {
+              refundTimeNode.textContent = latestRefund ? latestRefund.processed_at : "";
+            }
+            if (refundNumberNode) {
+              refundNumberNode.textContent = latestRefund ? latestRefund.number : "";
+            }
+          }
+          if (commentCard) {
+            const hasComment = Boolean(paymentMeta.comment);
+            commentCard.classList.toggle("hidden", !hasComment);
+            if (commentTextNode) {
+              commentTextNode.textContent = paymentMeta.comment || "";
+            }
+          }
+          if (receiptAction) {
+            receiptAction.classList.toggle("hidden", !paymentMeta.receipt_available);
+          }
+        };
+
+        const applyTrackerAttention = (attention) => {
+          const themeKey = attention && attention.highlight ? attention.theme || "accent" : "default";
+          const theme = trackerAttentionMap[themeKey] || trackerAttentionMap.default;
+          tracker.classList.remove(...theme.remove);
+          tracker.classList.add(...theme.add);
+        };
+        const setLiveBadgeState = (mode) => {
+          if (!liveBadge) return;
+          liveBadge.classList.remove(...liveBadgeClasses);
+          if (mode === "stream") {
+            liveBadge.textContent = "live stream";
+            liveBadge.classList.add("bg-brand-50", "text-brand-700");
+            return;
+          }
+          if (mode === "websocket") {
+            liveBadge.textContent = "websocket live";
+            liveBadge.classList.add("bg-brand-50", "text-brand-700");
+            return;
+          }
+          if (mode === "websocket-connecting") {
+            liveBadge.textContent = "websocket подключается";
+            liveBadge.classList.add("bg-accent-500/10", "text-accent-700");
+            return;
+          }
+          if (mode === "reconnecting") {
+            liveBadge.textContent = "stream переподключается";
+            liveBadge.classList.add("bg-accent-500/10", "text-accent-700");
+            return;
+          }
+          if (mode === "polling") {
+            liveBadge.textContent = "polling каждые 15 сек";
+            liveBadge.classList.add("bg-brand-50", "text-brand-700");
+            return;
+          }
+          if (mode === "error") {
+            liveBadge.textContent = "ошибка обновления";
+            liveBadge.classList.add("bg-accent-500/10", "text-accent-700");
+            return;
+          }
+          liveBadge.textContent = "статус финальный";
+          liveBadge.classList.add("bg-stone-100", "text-stone-600");
+        };
+        const clearScheduledPoll = () => {
+          if (pollTimeoutId !== null) {
+            window.clearTimeout(pollTimeoutId);
+            pollTimeoutId = null;
+          }
+        };
+        const stopPolling = () => {
+          clearScheduledPoll();
+          if (intervalId !== null) {
+            window.clearInterval(intervalId);
+            intervalId = null;
+          }
+        };
+        const closeWebSocket = () => {
+          if (wsHandshakeTimeoutId !== null) {
+            window.clearTimeout(wsHandshakeTimeoutId);
+            wsHandshakeTimeoutId = null;
+          }
+          if (webSocket) {
+            webSocket.onopen = null;
+            webSocket.onmessage = null;
+            webSocket.onerror = null;
+            webSocket.onclose = null;
+            webSocket.close();
+            webSocket = null;
+          }
+        };
+        const closeEventStream = () => {
+          if (sseHandshakeTimeoutId !== null) {
+            window.clearTimeout(sseHandshakeTimeoutId);
+            sseHandshakeTimeoutId = null;
+          }
+          if (eventSource) {
+            eventSource.close();
+            eventSource = null;
+          }
+        };
+        const applyBrowserNotificationState = ({
+          theme = "brand",
+          statusText = "",
+          descriptionText = "",
+          buttonText = "",
+          disabled = false,
+          buttonTone = "dark",
+          hidden = false,
+        }) => {
+          if (!browserNotifyPanel || !browserNotifyStatusNode || !browserNotifyDescriptionNode || !browserNotifyButton) return;
+          const themeConfig = browserNotifyThemeMap[theme] || browserNotifyThemeMap.brand;
+          const buttonConfig = browserNotifyButtonToneMap[buttonTone] || browserNotifyButtonToneMap.dark;
+          browserNotifyPanel.classList.toggle("hidden", hidden);
+          browserNotifyPanel.classList.remove(...themeConfig.panelRemove);
+          browserNotifyPanel.classList.add(...themeConfig.panelAdd);
+          browserNotifyStatusNode.textContent = statusText;
+          browserNotifyStatusNode.classList.remove(...themeConfig.statusRemove);
+          browserNotifyStatusNode.classList.add(...themeConfig.statusAdd);
+          browserNotifyDescriptionNode.textContent = descriptionText;
+          browserNotifyButton.textContent = buttonText;
+          browserNotifyButton.disabled = disabled;
+          browserNotifyButton.classList.remove(...browserNotifyButtonClasses);
+          browserNotifyButton.classList.add(...buttonConfig.add);
+        };
+        const syncBrowserNotificationUi = () => {
+          if (!browserNotifyPanel) return;
+          if (!browserNotificationSupported) {
+            applyBrowserNotificationState({
+              theme: "stone",
+              statusText: "Не поддерживаются",
+              descriptionText: "Этот браузер не поддерживает системные уведомления. Страница все равно продолжит обновлять статус и показывать toast внутри вкладки.",
+              buttonText: "Недоступно",
+              disabled: true,
+              buttonTone: "muted",
+            });
+            return;
+          }
+          if (isFinal) {
+            applyBrowserNotificationState({
+              theme: "stone",
+              statusText: "Статус финальный",
+              descriptionText: "Заказ уже закрыт или выдан. Дополнительные системные уведомления для этого номера больше не требуются.",
+              buttonText: "Уведомления не нужны",
+              disabled: true,
+              buttonTone: "muted",
+            });
+            return;
+          }
+          if (window.Notification.permission === "denied") {
+            applyBrowserNotificationState({
+              theme: "accent",
+              statusText: "Разрешение заблокировано",
+              descriptionText: "Браузер отклонил системные уведомления. Разрешение можно вернуть вручную в настройках сайта.",
+              buttonText: "Недоступно",
+              disabled: true,
+              buttonTone: "muted",
+            });
+            return;
+          }
+          if (window.Notification.permission === "granted" && browserNotificationEnabled) {
+            applyBrowserNotificationState({
+              theme: "brand",
+              statusText: "Включены для этого заказа",
+              descriptionText: "Если вкладка будет неактивна, FreshBalance покажет системный сигнал при готовности, отмене или возврате.",
+              buttonText: "Отключить уведомления",
+              disabled: false,
+              buttonTone: "secondary",
+            });
+            return;
+          }
+          if (window.Notification.permission === "granted") {
+            applyBrowserNotificationState({
+              theme: "brand",
+              statusText: "Разрешение получено",
+              descriptionText: "Разрешение уже есть. Осталось включить уведомления именно для этого заказа.",
+              buttonText: "Включить уведомления",
+              disabled: false,
+              buttonTone: "dark",
+            });
+            return;
+          }
+          applyBrowserNotificationState({
+            theme: "brand",
+            statusText: "Ожидает разрешения",
+            descriptionText: "Разрешите уведомления, и FreshBalance подаст системный сигнал, если заказ будет готов, отменен или переведен в возврат.",
+            buttonText: "Разрешить уведомления",
+            disabled: false,
+            buttonTone: "dark",
+          });
+        };
+        const maybeSendBrowserNotification = (payload) => {
+          if (!browserNotificationSupported || !browserNotificationEnabled) return;
+          if (window.Notification.permission !== "granted") return;
+          if (!payload.attention || !payload.attention.highlight) return;
+          if (document.visibilityState === "visible" && document.hasFocus()) return;
+          const notificationKey = `${payload.status}:${payload.payment_status}:${payload.attention.kind}`;
+          if (lastBrowserNotificationKey === notificationKey) return;
+          lastBrowserNotificationKey = notificationKey;
+          const notification = new window.Notification(`FreshBalance: ${payload.attention.title}`, {
+            body: `${payload.attention.message} Номер заказа: ${payload.order_number}.`,
+            tag: `freshbalance-order-${payload.order_number}-${payload.attention.kind}`,
+            renotify: true,
+          });
+          notification.onclick = () => {
+            window.focus();
+            notification.close();
+          };
+        };
+
+        const hideToast = () => {
+          if (!toastRegion) return;
+          toastRegion.classList.add("hidden", "translate-y-2");
+          toastRegion.classList.remove("opacity-100", "translate-y-0");
+        };
+
+        const showToast = (attention) => {
+          if (!toastRegion || !attention) return;
+          const theme = toastThemeMap[attention.theme] || toastThemeMap.brand;
+          toastRegion.classList.remove("hidden", "translate-y-2", ...theme.remove);
+          toastRegion.classList.add("opacity-100", "translate-y-0", ...theme.add);
+          if (toastEyebrowNode) {
+            toastEyebrowNode.textContent = attention.kind === "ready" ? "Заказ обновился" : "Статус обновился";
+            toastEyebrowNode.classList.remove(...theme.eyebrowRemove);
+            toastEyebrowNode.classList.add(...theme.eyebrowAdd);
+          }
+          if (toastTitleNode) toastTitleNode.textContent = attention.title;
+          if (toastMessageNode) toastMessageNode.textContent = attention.message;
+          if (toastTimeoutId !== null) {
+            window.clearTimeout(toastTimeoutId);
+          }
+          toastTimeoutId = window.setTimeout(hideToast, 6500);
+          if (attention.kind === "ready" && "vibrate" in navigator) {
+            navigator.vibrate([120, 80, 120]);
+          }
+        };
+
+        const applyPayload = (payload, { notify = false } = {}) => {
+          const statusChanged =
+            payload.status !== lastStatus ||
+            payload.payment_status !== lastPaymentStatus ||
+            (payload.attention?.kind || "") !== (lastAttentionKind || "");
+          if (headlineNode) headlineNode.textContent = payload.headline;
+          if (noteNode) noteNode.textContent = payload.note;
+          if (statusNode) statusNode.textContent = payload.status_label;
+          if (paymentStatusNode) paymentStatusNode.textContent = payload.payment_status_label;
+          if (updatedAtNode) updatedAtNode.textContent = payload.updated_at;
+          applyActionState(payload.action);
+          applyPaymentMeta(payload.payment_meta);
+          applyTrackerAttention(payload.attention);
+          stepCards.forEach((card, index) => {
+            const step = payload.steps[index];
+            if (!step) return;
+            const titleNode = card.querySelector("[data-step-title]");
+            if (titleNode) titleNode.textContent = step.label;
+            applyStepState(card, Boolean(step.done));
+          });
+
+          if (notify && statusChanged && payload.attention) {
+            showToast(payload.attention);
+            maybeSendBrowserNotification(payload);
+          }
+
+          isFinal = Boolean(payload.final_state);
+          tracker.dataset.isFinal = isFinal ? "true" : "false";
+          lastStatus = payload.status;
+          lastPaymentStatus = payload.payment_status;
+          lastAttentionKind = payload.attention?.kind || "";
+          syncBrowserNotificationUi();
+          if (isFinal) {
+            closeWebSocket();
+            closeEventStream();
+            stopPolling();
+            setLiveBadgeState("final");
+          }
+        };
+
+        const poll = async () => {
+          try {
+            const response = await fetch(`${liveUrl}?number=${encodeURIComponent(orderNumber)}`, {
+              headers: { "Accept": "application/json" },
+              cache: "no-store",
+            });
+            if (!response.ok) {
+              throw new Error(`HTTP ${response.status}`);
+            }
+            const data = await response.json();
+            if (data.ok && data.order) {
+              applyPayload(data.order, { notify: true });
+            }
+          } catch (error) {
+            if (!isFinal) setLiveBadgeState("error");
+          }
+        };
+        const startPolling = () => {
+          if (isFinal) return;
+          closeWebSocket();
+          closeEventStream();
+          stopPolling();
+          setLiveBadgeState("polling");
+          pollTimeoutId = window.setTimeout(poll, 5000);
+          intervalId = window.setInterval(poll, 15000);
+        };
+        const startEventStream = () => {
+          if (isFinal) {
+            setLiveBadgeState("final");
+            return;
+          }
+          if (!sseUrl || !("EventSource" in window)) {
+            startPolling();
+            return;
+          }
+          closeWebSocket();
+          closeEventStream();
+          stopPolling();
+          sseConnectedOnce = false;
+          setLiveBadgeState("reconnecting");
+          const stream = new EventSource(`${sseUrl}?number=${encodeURIComponent(orderNumber)}`);
+          eventSource = stream;
+          sseHandshakeTimeoutId = window.setTimeout(() => {
+            if (!sseConnectedOnce && !isFinal) {
+              closeEventStream();
+              startPolling();
+            }
+          }, 5000);
+
+          stream.addEventListener("order-status", (event) => {
+            try {
+              const data = JSON.parse(event.data);
+              if (data.ok && data.order) {
+                applyPayload(data.order, { notify: true });
+                if (!isFinal) {
+                  setLiveBadgeState("stream");
+                }
+                return;
+              }
+              closeEventStream();
+              startPolling();
+            } catch (error) {
+              closeEventStream();
+              startPolling();
+            }
+          });
+
+          stream.onopen = () => {
+            sseConnectedOnce = true;
+            if (sseHandshakeTimeoutId !== null) {
+              window.clearTimeout(sseHandshakeTimeoutId);
+              sseHandshakeTimeoutId = null;
+            }
+            if (!isFinal) {
+              setLiveBadgeState("stream");
+            }
+          };
+
+          stream.onerror = () => {
+            if (isFinal) {
+              closeEventStream();
+              return;
+            }
+            if (!sseConnectedOnce && stream.readyState === EventSource.CLOSED) {
+              closeEventStream();
+              startPolling();
+              return;
+            }
+            setLiveBadgeState("reconnecting");
+          };
+        };
+        const startWebSocket = () => {
+          if (isFinal) {
+            setLiveBadgeState("final");
+            return;
+          }
+          if (!websocketSupported || !wsPath) {
+            startEventStream();
+            return;
+          }
+          closeWebSocket();
+          closeEventStream();
+          stopPolling();
+          websocketConnectedOnce = false;
+          setLiveBadgeState("websocket-connecting");
+          const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+          const socket = new window.WebSocket(`${protocol}//${window.location.host}${wsPath}`);
+          webSocket = socket;
+          wsHandshakeTimeoutId = window.setTimeout(() => {
+            if (!websocketConnectedOnce && !isFinal) {
+              closeWebSocket();
+              startEventStream();
+            }
+          }, 5000);
+
+          socket.onopen = () => {
+            websocketConnectedOnce = true;
+            if (wsHandshakeTimeoutId !== null) {
+              window.clearTimeout(wsHandshakeTimeoutId);
+              wsHandshakeTimeoutId = null;
+            }
+            if (!isFinal) {
+              setLiveBadgeState("websocket");
+            }
+          };
+
+          socket.onmessage = (event) => {
+            try {
+              const message = JSON.parse(event.data);
+              if (message.kind === "order-status" && message.ok && message.order) {
+                applyPayload(message.order, { notify: true });
+                if (!isFinal) {
+                  setLiveBadgeState("websocket");
+                }
+                return;
+              }
+              if (message.kind === "order-status" && !message.ok) {
+                closeWebSocket();
+                startEventStream();
+                return;
+              }
+            } catch (error) {
+              closeWebSocket();
+              startEventStream();
+            }
+          };
+
+          socket.onerror = () => {
+            if (!isFinal && !websocketConnectedOnce) {
+              closeWebSocket();
+              startEventStream();
+            }
+          };
+
+          socket.onclose = () => {
+            if (wsHandshakeTimeoutId !== null) {
+              window.clearTimeout(wsHandshakeTimeoutId);
+              wsHandshakeTimeoutId = null;
+            }
+            if (webSocket === socket) {
+              webSocket = null;
+            }
+            if (!isFinal) {
+              startEventStream();
+            }
+          };
+        };
+        const handleBrowserNotificationClick = async () => {
+          if (!browserNotificationSupported || !browserNotifyButton || isFinal) return;
+          if (window.Notification.permission === "granted") {
+            browserNotificationEnabled = !browserNotificationEnabled;
+            writeNotificationPreference(browserNotificationEnabled);
+            syncBrowserNotificationUi();
+            return;
+          }
+          if (window.Notification.permission !== "default") {
+            syncBrowserNotificationUi();
+            return;
+          }
+          const permission = await window.Notification.requestPermission();
+          browserNotificationEnabled = permission === "granted";
+          writeNotificationPreference(browserNotificationEnabled);
+          syncBrowserNotificationUi();
+        };
+
+        applyActionState({
+          theme: actionPanel?.dataset.actionTheme || "brand",
+          eyebrow: actionEyebrowNode?.textContent || "",
+          title: actionTitleNode?.textContent || "",
+          description: actionDescriptionNode?.textContent || "",
+          hint: actionHintNode?.textContent || "",
+        });
+        applyTrackerAttention(initialAttention);
+        syncBrowserNotificationUi();
+
+        if (browserNotifyButton) {
+          browserNotifyButton.addEventListener("click", () => {
+            handleBrowserNotificationClick().catch(() => {
+              syncBrowserNotificationUi();
+            });
+          });
+        }
+
+        if (initialAttention && ["ready", "cancelled", "refunded"].includes(initialAttention.kind)) {
+          window.setTimeout(() => showToast(initialAttention), 700);
+        }
+
+        if (!isFinal) {
+          startWebSocket();
+        } else {
+          setLiveBadgeState("final");
+        }
+      })();
+    </script>
+  {% endif %}
+{% endblock %}

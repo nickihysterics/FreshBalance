@@ -1,0 +1,43 @@
+<section class="grid gap-6 xl:grid-cols-[1.05fr_0.95fr]">
+  <section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
+    <h2 class="text-2xl font-semibold text-ink-900">Топ позиций меню</h2>
+    <div class="mt-5 space-y-3">
+      {% for item in top_menu_items %}
+        <article class="rounded-3xl border border-stone-200/70 bg-stone-50/80 p-4">
+          <div class="flex items-center justify-between gap-3">
+            <h3 class="text-base font-semibold text-ink-900">{{ item.menu_item_name }}</h3>
+            <span class="rounded-full bg-white px-3 py-1 text-xs font-semibold uppercase tracking-[0.12em] text-stone-500">
+              {{ item.total_revenue }} ₽
+            </span>
+          </div>
+          <p class="mt-2 text-sm text-stone-700">Продано {{ item.total_quantity }} шт. в {{ item.orders_count }} заказах</p>
+        </article>
+      {% empty %}
+        <p class="rounded-3xl border border-dashed border-stone-300 px-4 py-5 text-sm text-stone-600">
+          За выбранный период продаж по меню не было.
+        </p>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
+    <h2 class="text-2xl font-semibold text-ink-900">Источники заказов</h2>
+    <div class="mt-5 space-y-3">
+      {% for item in source_summary %}
+        <article class="rounded-3xl border border-stone-200/70 bg-stone-50/80 p-4">
+          <div class="flex items-center justify-between gap-3">
+            <h3 class="text-base font-semibold text-ink-900">{{ item.label }}</h3>
+            <span class="rounded-full bg-white px-3 py-1 text-xs font-semibold uppercase tracking-[0.12em] text-stone-500">
+              {{ item.orders_count }} заказов
+            </span>
+          </div>
+          <p class="mt-2 text-sm text-stone-700">Оплачено {{ item.paid_count }} заказов</p>
+        </article>
+      {% empty %}
+        <p class="rounded-3xl border border-dashed border-stone-300 px-4 py-5 text-sm text-stone-600">
+          Данных по источникам заказов нет.
+        </p>
+      {% endfor %}
+    </div>
+  </section>
+</section>

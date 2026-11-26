@@ -1,0 +1,18 @@
+<section class="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+  <article class="rounded-3xl bg-ink-900 p-5 text-white">
+    <p class="text-xs uppercase tracking-[0.24em] text-brand-100/70">Активные заказы</p>
+    <p class="mt-3 text-3xl font-semibold">{{ active_orders|length }}</p>
+  </article>
+  <article class="rounded-3xl border border-white/60 bg-white/80 p-5">
+    <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Ждут оплаты</p>
+    <p class="mt-3 text-3xl font-semibold">{{ pending_payment_count }}</p>
+  </article>
+  <article class="rounded-3xl border border-white/60 bg-white/80 p-5">
+    <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Готовятся</p>
+    <p class="mt-3 text-3xl font-semibold">{{ preparing_count }}</p>
+  </article>
+  <article class="rounded-3xl border border-white/60 bg-white/80 p-5">
+    <p class="text-xs uppercase tracking-[0.24em] text-stone-500">В стоп-листе</p>
+    <p class="mt-3 text-3xl font-semibold">{{ stop_list_count }}</p>
+  </article>
+</section>

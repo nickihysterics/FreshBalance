@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>{{ project_name }} | {{ order.order_number }} | Чек оплаты</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #172033;
+      --muted: #667085;
+      --line: #d8dee8;
+      --panel: #f7f8fa;
+      --accent: #1f8f57;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: "Segoe UI", sans-serif;
+      color: var(--ink);
+      background: white;
+    }
+
+    .page {
+      max-width: 760px;
+      margin: 0 auto;
+      padding: 30px 24px 40px;
+    }
+
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 20px;
+      border-bottom: 2px solid var(--line);
+      padding-bottom: 18px;
+    }
+
+    .brand {
+      font-size: 13px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--accent);
+      font-weight: 700;
+    }
+
+    h1, h2, p {
+      margin: 0;
+    }
+
+    h1 {
+      margin-top: 10px;
+      font-size: 30px;
+    }
+
+    .meta {
+      margin-top: 12px;
+      display: grid;
+      gap: 6px;
+      color: var(--muted);
+      line-height: 1.55;
+      font-size: 14px;
+    }
+
+    .print-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 12px;
+    }
+
+    .button {
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 10px 16px;
+      background: white;
+      color: var(--ink);
+      text-decoration: none;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      cursor: pointer;
+    }
+
+    .grid {
+      display: grid;
+      gap: 14px;
+      margin-top: 22px;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .panel {
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      padding: 18px;
+      background: var(--panel);
+    }
+
+    .metric-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.14em;
+      color: var(--muted);
+    }
+
+    .metric-value {
+      margin-top: 8px;
+      font-size: 28px;
+      font-weight: 700;
+    }
+
+    .section {
+      margin-top: 20px;
+    }
+
+    .section-title {
+      margin-bottom: 12px;
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      border-radius: 999px;
+      padding: 7px 12px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      background: #e8f5ee;
+      color: var(--accent);
+    }
+
+    .notice {
+      border: 1px solid #f0c4b4;
+      border-radius: 22px;
+      padding: 18px;
+      background: #fff3ef;
+    }
+
+    .notice-title {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.14em;
+      color: #b74f2f;
+      font-weight: 700;
+    }
+
+    .notice-value {
+      margin-top: 8px;
+      font-size: 24px;
+      font-weight: 700;
+    }
+
+    .notice-meta {
+      margin-top: 10px;
+      display: grid;
+      gap: 6px;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    .hidden {
+      display: none;
+    }
+
+    .items {
+      display: grid;
+      gap: 12px;
+    }
+
+    .item {
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 14px 16px;
+      background: white;
+    }
+
+    .row {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      align-items: flex-start;
+    }
+
+    .name {
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    .details {
+      margin-top: 8px;
+      font-size: 14px;
+      color: var(--muted);
+    }
+
+    .amount {
+      font-size: 18px;
+      font-weight: 700;
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    @media print {
+      .print-actions {
+        display: none;
+      }
+
+      .page {
+        max-width: none;
+        padding: 18px 14px 24px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main
+    class="page"
+    data-receipt-tracker
+    data-order-number="{{ order.order_number }}"
+    data-live-url="{% url 'public_order_status_live' %}"
+    data-sse-url="{% url 'public_order_status_stream' %}"
+    data-ws-path="/ws/orders/status/{{ order.order_number }}/"
+    data-is-final="{% if order.status == 'completed' or order.status == 'cancelled' or order.payment_status == 'refunded' %}true{% else %}false{% endif %}"
+  >
+    <section class="topbar">
+      <div>
+        <p class="brand">{{ project_name }}</p>
+        <div style="display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin-top:10px;">
+          <h1 style="margin-top:0;">Клиентский чек {{ payment.number }}</h1>
+          <span class="badge" data-live-badge>{% if order.status == 'completed' or order.status == 'cancelled' or order.payment_status == 'refunded' %}статус финальный{% else %}websocket live{% endif %}</span>
+        </div>
+        <div class="meta">
+          <p>Заказ: {{ order.order_number }} • {{ order.created_at|date:"d.m.Y H:i" }}</p>
+          <p>Клиент: {{ order.customer_name }}{% if order.phone %} • {{ order.phone }}{% endif %}</p>
+          <p>{{ payment.get_payment_method_display }} • {{ payment.provider_label }} • {{ payment.processed_at|date:"d.m.Y H:i" }}</p>
+          <p data-receipt-status-line>Статус заказа: <span data-receipt-order-status>{{ order.get_status_display }}</span> • Оплата: <span data-receipt-payment-status>{{ order.get_payment_status_display }}</span></p>
+          <p data-receipt-updated-line>Обновлено: <span data-receipt-updated-at>{{ order.updated_at|date:"d.m.Y H:i" }}</span></p>
+        </div>
+      </div>
+
+      <div class="print-actions">
+        <button class="button" type="button" onclick="window.print()">Печать</button>
+        <a class="button" href="{{ public_links.status_short_path }}">Статус заказа</a>
+      </div>
+    </section>
+
+    <section class="grid">
+      <article class="panel">
+        <p class="metric-label">Сумма</p>
+        <p class="metric-value">{{ payment.amount }} ₽</p>
+      </article>
+      <article class="panel">
+        <p class="metric-label">Позиции</p>
+        <p class="metric-value">{{ payload.items_count }}</p>
+      </article>
+      <article class="panel">
+        <p class="metric-label">Единиц</p>
+        <p class="metric-value">{{ payload.total_quantity }}</p>
+      </article>
+    </section>
+
+    <section class="section {% if not payload.latest_refund %}hidden{% endif %}" data-refund-panel>
+      <div class="notice">
+        <p class="notice-title">Возврат по заказу</p>
+        <p class="notice-value" data-refund-number>{% if payload.latest_refund %}{{ payload.latest_refund.number }}{% endif %}</p>
+        <div class="notice-meta">
+          <p>Время: <span data-refund-time>{% if payload.latest_refund %}{{ payload.latest_refund.processed_at|date:"d.m.Y H:i" }}{% endif %}</span></p>
+          <p>Статус оплаты: <span data-refund-payment-status>{{ order.get_payment_status_display }}</span></p>
+          <p>Чек оплаты остается доступен как история проведенной операции.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2 class="section-title">Состав оплаченного заказа</h2>
+      <div class="items">
+        {% for item in payload.items %}
+          <article class="item">
+            <div class="row">
+              <div>
+                <p class="name">{{ item.menu_item_name }}</p>
+                <p class="details">{{ item.quantity }} шт • {{ item.unit_price }} ₽ за единицу</p>
+              </div>
+              <div class="amount">{{ item.line_total }} ₽</div>
+            </div>
+          </article>
+        {% endfor %}
+      </div>
+    </section>
+
+    <section class="section">
+      <h2 class="section-title">Короткие ссылки</h2>
+      <div class="grid">
+        <article class="panel">
+          <p class="metric-label">Статус</p>
+          <p class="mt-3 break-all text-sm font-semibold text-brand-700">{{ public_links.status_short_path }}</p>
+          <div class="mt-4 rounded-2xl bg-white p-2">
+            {{ public_links.status_qr_svg|safe }}
+          </div>
+        </article>
+        <article class="panel">
+          <p class="metric-label">Чек</p>
+          <p class="mt-3 break-all text-sm font-semibold text-brand-700">{{ public_links.receipt_short_path }}</p>
+          <div class="mt-4 rounded-2xl bg-white p-2">
+            {{ public_links.receipt_qr_svg|safe }}
+          </div>
+        </article>
+      </div>
+    </section>
+  </main>
+  <script>
+    (() => {
+      const tracker = document.querySelector("[data-receipt-tracker]");
+      if (!tracker) return;
+
+      const orderNumber = tracker.dataset.orderNumber;
+      const liveUrl = tracker.dataset.liveUrl;
+      const sseUrl = tracker.dataset.sseUrl;
+      const wsPath = tracker.dataset.wsPath;
+      const liveBadge = document.querySelector("[data-live-badge]");
+      const orderStatusNode = document.querySelector("[data-receipt-order-status]");
+      const paymentStatusNode = document.querySelector("[data-receipt-payment-status]");
+      const updatedAtNode = document.querySelector("[data-receipt-updated-at]");
+      const refundPanel = document.querySelector("[data-refund-panel]");
+      const refundNumberNode = document.querySelector("[data-refund-number]");
+      const refundTimeNode = document.querySelector("[data-refund-time]");
+      const refundPaymentStatusNode = document.querySelector("[data-refund-payment-status]");
+      let isFinal = tracker.dataset.isFinal === "true";
+      let intervalId = null;
+      let pollTimeoutId = null;
+      let eventSource = null;
+      let sseHandshakeTimeoutId = null;
+      let webSocket = null;
+      let wsHandshakeTimeoutId = null;
+      let sseConnectedOnce = false;
+      let websocketConnectedOnce = false;
+
+      const clearScheduledPoll = () => {
+        if (pollTimeoutId !== null) {
+          window.clearTimeout(pollTimeoutId);
+          pollTimeoutId = null;
+        }
+      };
+      const stopPolling = () => {
+        clearScheduledPoll();
+        if (intervalId !== null) {
+          window.clearInterval(intervalId);
+          intervalId = null;
+        }
+      };
+      const closeEventStream = () => {
+        if (sseHandshakeTimeoutId !== null) {
+          window.clearTimeout(sseHandshakeTimeoutId);
+          sseHandshakeTimeoutId = null;
+        }
+        if (eventSource) {
+          eventSource.close();
+          eventSource = null;
+        }
+      };
+      const closeWebSocket = () => {
+        if (wsHandshakeTimeoutId !== null) {
+          window.clearTimeout(wsHandshakeTimeoutId);
+          wsHandshakeTimeoutId = null;
+        }
+        if (webSocket) {
+          webSocket.onopen = null;
+          webSocket.onmessage = null;
+          webSocket.onerror = null;
+          webSocket.onclose = null;
+          webSocket.close();
+          webSocket = null;
+        }
+      };
+      const setLiveBadgeState = (mode) => {
+        if (!liveBadge) return;
+        if (mode === "websocket") {
+          liveBadge.textContent = "websocket live";
+          liveBadge.style.background = "#e8f5ee";
+          liveBadge.style.color = "#1f8f57";
+          return;
+        }
+        if (mode === "websocket-connecting") {
+          liveBadge.textContent = "websocket подключается";
+          liveBadge.style.background = "#fff3ef";
+          liveBadge.style.color = "#b74f2f";
+          return;
+        }
+        if (mode === "stream") {
+          liveBadge.textContent = "live stream";
+          liveBadge.style.background = "#e8f5ee";
+          liveBadge.style.color = "#1f8f57";
+          return;
+        }
+        if (mode === "polling") {
+          liveBadge.textContent = "polling каждые 15 сек";
+          liveBadge.style.background = "#e8f5ee";
+          liveBadge.style.color = "#1f8f57";
+          return;
+        }
+        if (mode === "error") {
+          liveBadge.textContent = "ошибка обновления";
+          liveBadge.style.background = "#fff3ef";
+          liveBadge.style.color = "#b74f2f";
+          return;
+        }
+        liveBadge.textContent = "статус финальный";
+        liveBadge.style.background = "#f2f4f7";
+        liveBadge.style.color = "#667085";
+      };
+      const applyPaymentMeta = (paymentMeta, paymentStatusLabel) => {
+        if (!paymentMeta) return;
+        const latestRefund = paymentMeta.latest_refund || null;
+        if (refundPanel) {
+          refundPanel.classList.toggle("hidden", !latestRefund);
+        }
+        if (refundNumberNode) {
+          refundNumberNode.textContent = latestRefund ? latestRefund.number : "";
+        }
+        if (refundTimeNode) {
+          refundTimeNode.textContent = latestRefund ? latestRefund.processed_at : "";
+        }
+        if (refundPaymentStatusNode) {
+          refundPaymentStatusNode.textContent = paymentStatusLabel || "";
+        }
+      };
+      const applyPayload = (payload) => {
+        if (!payload) return;
+        if (orderStatusNode) orderStatusNode.textContent = payload.status_label;
+        if (paymentStatusNode) paymentStatusNode.textContent = payload.payment_status_label;
+        if (updatedAtNode) updatedAtNode.textContent = payload.updated_at;
+        applyPaymentMeta(payload.payment_meta, payload.payment_status_label);
+        isFinal = Boolean(payload.final_state);
+        tracker.dataset.isFinal = isFinal ? "true" : "false";
+        if (isFinal) {
+          closeWebSocket();
+          closeEventStream();
+          stopPolling();
+          setLiveBadgeState("final");
+        }
+      };
+      const poll = async () => {
+        try {
+          const response = await fetch(`${liveUrl}?number=${encodeURIComponent(orderNumber)}`, {
+            headers: { "Accept": "application/json" },
+            cache: "no-store",
+          });
+          if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+          }
+          const data = await response.json();
+          if (data.ok && data.order) {
+            applyPayload(data.order);
+            if (!isFinal) setLiveBadgeState("polling");
+          }
+        } catch (error) {
+          if (!isFinal) setLiveBadgeState("error");
+        }
+      };
+      const startPolling = () => {
+        if (isFinal) {
+          setLiveBadgeState("final");
+          return;
+        }
+        closeWebSocket();
+        closeEventStream();
+        stopPolling();
+        setLiveBadgeState("polling");
+        pollTimeoutId = window.setTimeout(poll, 5000);
+        intervalId = window.setInterval(poll, 15000);
+      };
+      const startEventStream = () => {
+        if (isFinal) {
+          setLiveBadgeState("final");
+          return;
+        }
+        if (!sseUrl || !("EventSource" in window)) {
+          startPolling();
+          return;
+        }
+        closeEventStream();
+        stopPolling();
+        sseConnectedOnce = false;
+        setLiveBadgeState("websocket-connecting");
+        const stream = new EventSource(`${sseUrl}?number=${encodeURIComponent(orderNumber)}`);
+        eventSource = stream;
+        sseHandshakeTimeoutId = window.setTimeout(() => {
+          if (!sseConnectedOnce && !isFinal) {
+            closeEventStream();
+            startPolling();
+          }
+        }, 5000);
+
+        stream.addEventListener("order-status", (event) => {
+          try {
+            const data = JSON.parse(event.data);
+            if (data.ok && data.order) {
+              applyPayload(data.order);
+              if (!isFinal) setLiveBadgeState("stream");
+              return;
+            }
+            closeEventStream();
+            startPolling();
+          } catch (error) {
+            closeEventStream();
+            startPolling();
+          }
+        });
+
+        stream.onopen = () => {
+          sseConnectedOnce = true;
+          if (sseHandshakeTimeoutId !== null) {
+            window.clearTimeout(sseHandshakeTimeoutId);
+            sseHandshakeTimeoutId = null;
+          }
+          if (!isFinal) setLiveBadgeState("stream");
+        };
+
+        stream.onerror = () => {
+          if (isFinal) {
+            closeEventStream();
+            return;
+          }
+          if (!sseConnectedOnce && stream.readyState === EventSource.CLOSED) {
+            closeEventStream();
+            startPolling();
+          }
+        };
+      };
+      const startWebSocket = () => {
+        if (isFinal) {
+          setLiveBadgeState("final");
+          return;
+        }
+        if (!("WebSocket" in window) || !wsPath) {
+          startEventStream();
+          return;
+        }
+        closeWebSocket();
+        closeEventStream();
+        stopPolling();
+        websocketConnectedOnce = false;
+        setLiveBadgeState("websocket-connecting");
+        const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+        const socket = new window.WebSocket(`${protocol}//${window.location.host}${wsPath}`);
+        webSocket = socket;
+        wsHandshakeTimeoutId = window.setTimeout(() => {
+          if (!websocketConnectedOnce && !isFinal) {
+            closeWebSocket();
+            startEventStream();
+          }
+        }, 5000);
+
+        socket.onopen = () => {
+          websocketConnectedOnce = true;
+          if (wsHandshakeTimeoutId !== null) {
+            window.clearTimeout(wsHandshakeTimeoutId);
+            wsHandshakeTimeoutId = null;
+          }
+          if (!isFinal) setLiveBadgeState("websocket");
+        };
+
+        socket.onmessage = (event) => {
+          try {
+            const message = JSON.parse(event.data);
+            if (message.kind === "order-status" && message.ok && message.order) {
+              applyPayload(message.order);
+              if (!isFinal) setLiveBadgeState("websocket");
+              return;
+            }
+            if (message.kind === "order-status" && !message.ok) {
+              closeWebSocket();
+              startEventStream();
+            }
+          } catch (error) {
+            closeWebSocket();
+            startEventStream();
+          }
+        };
+
+        socket.onerror = () => {
+          if (!isFinal && !websocketConnectedOnce) {
+            closeWebSocket();
+            startEventStream();
+          }
+        };
+
+        socket.onclose = () => {
+          if (wsHandshakeTimeoutId !== null) {
+            window.clearTimeout(wsHandshakeTimeoutId);
+            wsHandshakeTimeoutId = null;
+          }
+          if (webSocket === socket) {
+            webSocket = null;
+          }
+          if (!isFinal) {
+            startEventStream();
+          }
+        };
+      };
+
+      if (!isFinal) {
+        startWebSocket();
+      } else {
+        setLiveBadgeState("final");
+      }
+    })();
+  </script>
+</body>
+</html>

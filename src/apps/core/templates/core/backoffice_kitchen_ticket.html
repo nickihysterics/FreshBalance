@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>{{ project_name }} | {{ order.order_number }} | Кухня</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #101828;
+      --muted: #667085;
+      --line: #d0d5dd;
+      --accent: #1f8f57;
+      --panel: #f8fafc;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: "Segoe UI", sans-serif;
+      color: var(--ink);
+      background: white;
+    }
+
+    .page {
+      max-width: 440px;
+      margin: 0 auto;
+      padding: 24px 20px 32px;
+    }
+
+    .brand {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--accent);
+    }
+
+    h1, h2, h3, p {
+      margin: 0;
+    }
+
+    .ticket-header {
+      border-bottom: 2px dashed var(--line);
+      padding-bottom: 14px;
+    }
+
+    h1 {
+      margin-top: 10px;
+      font-size: 30px;
+      line-height: 1.1;
+    }
+
+    .meta {
+      margin-top: 12px;
+      display: grid;
+      gap: 6px;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    .badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 14px;
+    }
+
+    .badge {
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 6px 10px;
+      background: white;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+
+    .items {
+      margin-top: 18px;
+      display: grid;
+      gap: 10px;
+    }
+
+    .item {
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 14px 16px;
+      background: var(--panel);
+    }
+
+    .item-top {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      align-items: flex-start;
+    }
+
+    .item-name {
+      font-size: 20px;
+      font-weight: 700;
+      line-height: 1.2;
+    }
+
+    .item-qty {
+      min-width: 56px;
+      text-align: right;
+      font-size: 22px;
+      font-weight: 800;
+    }
+
+    .item-meta {
+      margin-top: 6px;
+      font-size: 12px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .comment {
+      margin-top: 18px;
+      border: 1px dashed var(--line);
+      border-radius: 18px;
+      padding: 14px 16px;
+      background: white;
+    }
+
+    .comment h2 {
+      font-size: 13px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .comment p {
+      margin-top: 8px;
+      font-size: 16px;
+      line-height: 1.6;
+    }
+
+    .footer {
+      margin-top: 18px;
+      border-top: 2px dashed var(--line);
+      padding-top: 14px;
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.6;
+    }
+
+    .print-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 18px;
+    }
+
+    .button {
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 10px 14px;
+      background: white;
+      color: var(--ink);
+      text-decoration: none;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      cursor: pointer;
+    }
+
+    @media print {
+      .print-actions {
+        display: none;
+      }
+
+      .page {
+        max-width: none;
+        padding: 12px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <section class="ticket-header">
+      <p class="brand">{{ project_name }}</p>
+      <h1>Кухонный талон {{ order.order_number }}</h1>
+      <div class="meta">
+        <p>{{ order.created_at|date:"d.m.Y H:i" }} • {{ order.get_source_display }}</p>
+        <p>{{ order.customer_name }}{% if order.phone %} • {{ order.phone }}{% endif %}</p>
+        <p>{{ order.get_status_display }} • {{ order.get_payment_status_display }}{% if order.payment_method %} • {{ order.get_payment_method_display }}{% endif %}</p>
+        {% if payload.created_by_display %}
+          <p>Стойка: {{ payload.created_by_display }}</p>
+        {% endif %}
+      </div>
+      <div class="badges">
+        <span class="badge">Позиций {{ payload.items_count }}</span>
+        <span class="badge">Единиц {{ payload.total_quantity }}</span>
+        {% if payload.original_total_quantity != payload.total_quantity %}
+          <span class="badge">Было {{ payload.original_total_quantity }}</span>
+        {% endif %}
+        <span class="badge">Ккал {{ payload.total_calories|floatformat:0 }}</span>
+      </div>
+    </section>
+
+    <section class="items">
+      {% for item in payload.items %}
+        <article class="item">
+          <div class="item-top">
+            <div>
+              <p class="item-name">{{ item.menu_item_name }}</p>
+              {% if item.menu_item.category %}
+                <p class="item-meta">{{ item.menu_item.category.name }}</p>
+              {% endif %}
+              {% if item.has_adjustments %}
+                <p class="item-meta">{{ item.adjustment_summary }}</p>
+              {% endif %}
+            </div>
+            <div class="item-qty">x{{ item.active_quantity }}</div>
+          </div>
+        </article>
+      {% endfor %}
+    </section>
+
+    {% if order.comment %}
+      <section class="comment">
+        <h2>Комментарий</h2>
+        <p>{{ order.comment }}</p>
+      </section>
+    {% endif %}
+
+    <section class="footer">
+      <p>Сумма заказа: {{ order.total_amount }} ₽</p>
+      <p>Порционный выход: {{ payload.total_output_weight|floatformat:0 }}</p>
+      {% if payload.latest_charge %}
+        <p>Оплата: {{ payload.latest_charge.get_payment_method_display }} • {{ payload.latest_charge.external_reference|default:payload.latest_charge.number }}</p>
+      {% endif %}
+      {% if payload.latest_refund %}
+        <p>Возврат: {{ payload.latest_refund.external_reference|default:payload.latest_refund.number }}</p>
+      {% endif %}
+      {% if payload.kitchen_actor_display %}
+        <p>Последний сотрудник кухни: {{ payload.kitchen_actor_display }}</p>
+      {% endif %}
+    </section>
+
+    <div class="print-actions">
+      <button class="button" type="button" onclick="window.print()">Печать</button>
+      <a class="button" href="{% url 'backoffice_kitchen' %}">К кухне</a>
+      {% if can_view_order_print %}
+        <a class="button" href="{% url 'backoffice_order_print' order.id %}" target="_blank" rel="noreferrer">Форма заказа</a>
+      {% endif %}
+    </div>
+  </main>
+</body>
+</html>

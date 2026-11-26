@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>{{ project_name }} | {{ payment.number }}</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #172033;
+      --muted: #667085;
+      --line: #d8dee8;
+      --panel: #f7f8fa;
+      --accent: #1f8f57;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: "Segoe UI", sans-serif;
+      color: var(--ink);
+      background: white;
+    }
+
+    .page {
+      max-width: 760px;
+      margin: 0 auto;
+      padding: 30px 24px 40px;
+    }
+
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 20px;
+      border-bottom: 2px solid var(--line);
+      padding-bottom: 18px;
+    }
+
+    .brand {
+      font-size: 13px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--accent);
+      font-weight: 700;
+    }
+
+    h1, h2, p {
+      margin: 0;
+    }
+
+    h1 {
+      margin-top: 10px;
+      font-size: 30px;
+    }
+
+    .meta {
+      margin-top: 12px;
+      display: grid;
+      gap: 6px;
+      color: var(--muted);
+      line-height: 1.55;
+      font-size: 14px;
+    }
+
+    .print-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 12px;
+    }
+
+    .button {
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 10px 16px;
+      background: white;
+      color: var(--ink);
+      text-decoration: none;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      cursor: pointer;
+    }
+
+    .grid {
+      display: grid;
+      gap: 14px;
+      margin-top: 22px;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .panel {
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      padding: 18px;
+      background: var(--panel);
+    }
+
+    .metric-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.14em;
+      color: var(--muted);
+    }
+
+    .metric-value {
+      margin-top: 8px;
+      font-size: 28px;
+      font-weight: 700;
+    }
+
+    .section {
+      margin-top: 20px;
+    }
+
+    .section-title {
+      margin-bottom: 12px;
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    .details {
+      display: grid;
+      gap: 12px;
+    }
+
+    .row {
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 14px 16px;
+      background: white;
+    }
+
+    .row-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.14em;
+      color: var(--muted);
+    }
+
+    .row-value {
+      margin-top: 8px;
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    .row-note {
+      margin-top: 6px;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.6;
+    }
+
+    @media print {
+      .print-actions {
+        display: none;
+      }
+
+      .page {
+        max-width: none;
+        padding: 18px 14px 24px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <section class="topbar">
+      <div>
+        <p class="brand">{{ project_name }}</p>
+        <h1>{% if payload.is_refund %}Чек возврата{% else %}Чек оплаты{% endif %} {{ payment.number }}</h1>
+        <div class="meta">
+          <p>Заказ: {{ order.order_number }} • {{ order.created_at|date:"d.m.Y H:i" }}</p>
+          <p>Клиент: {{ order.customer_name }}{% if order.phone %} • {{ order.phone }}{% endif %}</p>
+          <p>{{ payment.get_operation_type_display }} • {{ payment.get_status_display }} • {{ payment.get_payment_method_display }}</p>
+          <p>{{ payload.provider_label }} • {{ payment.processed_at|date:"d.m.Y H:i" }}</p>
+          {% if payload.created_by_display %}
+            <p>Стойка: {{ payload.created_by_display }}</p>
+          {% endif %}
+          {% if payload.kitchen_actor_display %}
+            <p>Кухня: {{ payload.kitchen_actor_display }}</p>
+          {% endif %}
+          {% if payment.processed_by %}
+            <p>Операцию провел: {{ payment.processed_by.get_username }}</p>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="print-actions">
+        <button class="button" type="button" onclick="window.print()">Печать</button>
+        <a class="button" href="{{ kitchen_ticket_url }}" target="_blank" rel="noreferrer">Кухонный талон</a>
+        {% if payload.can_view_order_print %}
+          <a class="button" href="{% url 'backoffice_order_print' order.id %}" target="_blank" rel="noreferrer">Форма заказа</a>
+        {% endif %}
+      </div>
+    </section>
+
+    <section class="grid">
+      <article class="panel">
+        <p class="metric-label">Операция</p>
+        <p class="metric-value">{{ payment.get_operation_type_display }}</p>
+      </article>
+      <article class="panel">
+        <p class="metric-label">Сумма</p>
+        <p class="metric-value">{% if payment.is_refund %}-{% endif %}{{ payment.amount }} ₽</p>
+      </article>
+      <article class="panel">
+        <p class="metric-label">Позиции</p>
+        <p class="metric-value">{{ payload.items_count }} / {{ payload.total_quantity }}</p>
+      </article>
+    </section>
+
+    <section class="section">
+      <h2 class="section-title">Реквизиты операции</h2>
+      <div class="details">
+        <article class="row">
+          <p class="row-label">Внешняя ссылка или чек</p>
+          <p class="row-value">{{ payment.external_reference|default:payment.number }}</p>
+        </article>
+        <article class="row">
+          <p class="row-label">Статус заказа</p>
+          <p class="row-value">{{ order.get_status_display }} / {{ order.get_payment_status_display }}</p>
+          <p class="row-note">Сумма заказа: {{ order.total_amount }} ₽</p>
+          {% if payload.successful_charges_total > 0 %}
+            <p class="row-note">
+              Внесено {{ payload.net_paid_total }} ₽
+              {% if payload.remaining_payment_amount > 0 %} • осталось {{ payload.remaining_payment_amount }} ₽{% endif %}
+            </p>
+          {% endif %}
+          {% if payload.has_split_payment %}
+            <p class="row-note">Заказ закрывается несколькими платежами.</p>
+          {% endif %}
+        </article>
+        <article class="row">
+          <p class="row-label">Канал и способ</p>
+          <p class="row-value">{{ payload.provider_label }} / {{ payment.get_payment_method_display }}</p>
+          {% if payment.note %}
+            <p class="row-note">{{ payment.note }}</p>
+          {% endif %}
+        </article>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

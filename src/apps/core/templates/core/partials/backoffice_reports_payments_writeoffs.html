@@ -1,0 +1,53 @@
+<section class="grid gap-6 xl:grid-cols-2">
+  <section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
+    <h2 class="text-2xl font-semibold text-ink-900">Контур оплат по способам</h2>
+    <div class="mt-5 space-y-3">
+      {% for item in payment_method_summary %}
+        <article class="rounded-3xl border border-stone-200/70 bg-stone-50/80 p-4">
+          <div class="flex items-center justify-between gap-3">
+            <div class="flex items-center gap-2">
+              <h3 class="text-base font-semibold text-ink-900">{{ item.label }}</h3>
+              {% if item.affects_cash %}
+                <span class="rounded-full bg-brand-50 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-brand-700">
+                  В кассе
+                </span>
+              {% endif %}
+            </div>
+            <span class="rounded-full bg-white px-3 py-1 text-xs font-semibold uppercase tracking-[0.12em] text-stone-500">
+              {{ item.net_total }} ₽
+            </span>
+          </div>
+          <p class="mt-2 text-sm text-stone-700">
+            Оплачено {{ item.paid_orders_count }} • {{ item.paid_total }} ₽
+            {% if item.refunded_orders_count %}<br>Возвраты {{ item.refunded_orders_count }} • {{ item.refunded_total }} ₽{% endif %}
+          </p>
+        </article>
+      {% empty %}
+        <p class="rounded-3xl border border-dashed border-stone-300 px-4 py-5 text-sm text-stone-600">
+          По способам оплаты за период данных нет.
+        </p>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
+    <h2 class="text-2xl font-semibold text-ink-900">Списания по причинам</h2>
+    <div class="mt-5 space-y-3">
+      {% for item in writeoffs_by_reason %}
+        <article class="rounded-3xl border border-stone-200/70 bg-stone-50/80 p-4">
+          <div class="flex items-center justify-between gap-3">
+            <h3 class="text-base font-semibold text-ink-900">{{ item.label }}</h3>
+            <span class="rounded-full bg-white px-3 py-1 text-xs font-semibold uppercase tracking-[0.12em] text-stone-500">
+              {{ item.total_quantity }} {{ item.unit_label }}
+            </span>
+          </div>
+          <p class="mt-2 text-sm text-stone-700">Затронуто ингредиентов: {{ item.ingredients_count }}</p>
+        </article>
+      {% empty %}
+        <p class="rounded-3xl border border-dashed border-stone-300 px-4 py-5 text-sm text-stone-600">
+          Списаний по причинам за период не было.
+        </p>
+      {% endfor %}
+    </div>
+  </section>
+</section>
