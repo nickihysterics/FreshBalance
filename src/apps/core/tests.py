@@ -488,3 +488,450 @@ class BackofficeFlowTests(TestCase):
         self.assertEqual(response.status_code, 302)
         self.item.category.refresh_from_db()
         self.assertFalse(self.item.category.is_active)
+
+    def test_backoffice_menu_deletes_unused_menu_item(self):
+        removable_item = MenuItem.objects.create(
+            category=self.item.category,
+            name="Temporary Smoothie",
+            price=Decimal("200.00"),
+            output_weight=Decimal("250.00"),
+        )
+        RecipeItem.objects.create(
+            menu_item=removable_item,
+            ingredient=self.banana,
+            quantity=Decimal("50.00"),
+        )
+
+        self.client.force_login(self.manager)
+        response = self.client.post(
+            reverse("backoffice_menu"),
+            {
+                "menu_action": "delete_menu_item",
+                "item_id": removable_item.pk,
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(MenuItem.objects.filter(pk=removable_item.pk).exists())
+
+    def test_backoffice_menu_blocks_deleting_used_ingredient(self):
+        self.client.force_login(self.manager)
+        response = self.client.post(
+            reverse("backoffice_menu"),
+            {
+                "menu_action": "delete_ingredient",
+                "ingredient_id": self.banana.pk,
+            },
+            follow=True,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(Ingredient.objects.filter(pk=self.banana.pk).exists())
+        self.assertContains(response, "Нельзя удалить ингредиент")
+
+    def test_backoffice_menu_deletes_unused_ingredient(self):
+        removable_ingredient = Ingredient.objects.create(
+            name="Стевия",
+            unit=Ingredient.Unit.GRAM,
+            calories_per_100_units=Decimal("0.00"),
+        )
+
+        self.client.force_login(self.manager)
+        response = self.client.post(
+            reverse("backoffice_menu"),
+            {
+                "menu_action": "delete_ingredient",
+                "ingredient_id": removable_ingredient.pk,
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(Ingredient.objects.filter(pk=removable_ingredient.pk).exists())
+
+    def test_backoffice_menu_exports_catalog_csv(self):
+        self.client.force_login(self.manager)
+
+        response = self.client.get(
+            reverse("backoffice_menu"),
+            {"export": "csv"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "text/csv; charset=utf-8")
+        self.assertIn("freshbalance-menu-catalog", response["Content-Disposition"])
+
+        decoded = response.content.decode("utf-8-sig")
+        rows = list(csv.reader(io.StringIO(decoded)))
+        self.assertIn(["Категории"], rows)
+        self.assertIn(["Позиции меню"], rows)
+        self.assertIn(["Техкарты"], rows)
+        self.assertIn(["Ингредиенты"], rows)
+        self.assertIn("Protein Smoothie", decoded)
+        self.assertIn("Банан", decoded)
+
+    def test_backoffice_overview_shows_live_shift_cash_analytics(self):
+        shift_session = ShiftSession.objects.create(
+            opened_by=self.manager,
+            opened_by_name=self.manager.username,
+            opened_by_role="Менеджер",
+            started_at=timezone.now() - timedelta(hours=3),
+            opening_cash_amount=Decimal("1000.00"),
+            assigned_staff_summary=[],
+        )
+        shift_session.assigned_staff.set([self.manager, self.barista])
+
+        create_backoffice_order(
+            {
+                "customer_name": "Гость карта",
+                "phone": "",
+                "comment": "",
+                "mark_as_paid": True,
+                "payment_method": CustomerOrder.PaymentMethod.CARD,
+            },
+            [(self.item, 1)],
+            actor=self.manager,
+        )
+        create_backoffice_order(
+            {
+                "customer_name": "Гость наличные",
+                "phone": "",
+                "comment": "",
+                "mark_as_paid": True,
+                "payment_method": CustomerOrder.PaymentMethod.CASH,
+            },
+            [(self.item, 2)],
+            actor=self.manager,
+        )
+        refunded_order = create_backoffice_order(
+            {
+                "customer_name": "Гость возврат",
+                "phone": "",
+                "comment": "",
+                "mark_as_paid": True,
+                "payment_method": CustomerOrder.PaymentMethod.CASH,
+            },
+            [(self.item, 1)],
+            actor=self.manager,
+        )
+        refunded_order.mark_as_refunded()
+        ShiftCashOperation.objects.create(
+            shift_session=shift_session,
+            operation_type=ShiftCashOperation.OperationType.CASH_IN,
+            amount=Decimal("100.00"),
+            note="Размен",
+            created_by=self.manager,
+        )
+        ShiftCashOperation.objects.create(
+            shift_session=shift_session,
+            operation_type=ShiftCashOperation.OperationType.EXPENSE,
+            amount=Decimal("40.00"),
+            note="Курьерские расходы",
+            created_by=self.manager,
+        )
+
+        self.client.force_login(self.manager)
+        response = self.client.get(reverse("backoffice"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Оперативная касса смены")
+        analytics = response.context["active_shift_analytics"]
+        self.assertEqual(analytics["shift_session"], shift_session)
+        self.assertEqual(analytics["summary"]["opening_cash_amount"], Decimal("1000.00"))
+        self.assertEqual(analytics["summary"]["cash_sales_total"], Decimal("620.00"))
+        self.assertEqual(analytics["summary"]["cashless_sales_total"], Decimal("310.00"))
+        self.assertEqual(analytics["summary"]["cash_refunds_total"], Decimal("310.00"))
+        self.assertEqual(analytics["summary"]["cash_operations_total"], Decimal("60.00"))
+        self.assertEqual(analytics["summary"]["expected_cash_amount"], Decimal("1370.00"))
+
+        payment_summary = {
+            row["payment_method"]: row
+            for row in analytics["payment_method_summary"]
+        }
+        self.assertEqual(payment_summary[CustomerOrder.PaymentMethod.CASH]["net_total"], "310.00")
+        self.assertEqual(payment_summary[CustomerOrder.PaymentMethod.CARD]["paid_total"], "310.00")
+
+        cash_operations = {
+            row["operation_type"]: row
+            for row in analytics["cash_operation_summary"]
+        }
+        self.assertEqual(
+            cash_operations[ShiftCashOperation.OperationType.CASH_IN]["delta_total"],
+            "100.00",
+        )
+        self.assertEqual(
+            cash_operations[ShiftCashOperation.OperationType.EXPENSE]["delta_total"],
+            "-40.00",
+        )
+        self.assertEqual(len(analytics["recent_cash_operations"]), 2)
+        self.assertContains(response, "Курьерские расходы")
+
+    def test_stock_receipt_creates_new_batch(self):
+        self.client.force_login(self.manager)
+
+        response = self.client.post(
+            reverse("backoffice_inventory"),
+            {
+                "inventory_action": "receipt",
+                "receipt-ingredient": self.banana.pk,
+                "receipt-batch_code": "BAN-NEW-1",
+                "receipt-supplier": "Fresh Supplier",
+                "receipt-quantity_received": "250.00",
+                "receipt-expires_at": (timezone.localdate() + timedelta(days=5)).isoformat(),
+                "receipt-notes": "Доставка утренней смены",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        batch = StockBatch.objects.get(batch_code="BAN-NEW-1")
+        self.assertEqual(batch.quantity_remaining, Decimal("250.00"))
+        self.assertTrue(
+            StockMovement.objects.filter(
+                ingredient=self.banana,
+                batch=batch,
+                movement_type=StockMovement.MovementType.RECEIPT,
+            ).exists()
+        )
+        self.assertTrue(
+            ActionLog.objects.filter(
+                action_type=ActionLog.ActionType.STOCK_RECEIPT,
+                target_id=batch.pk,
+            ).exists()
+        )
+
+    def test_manual_writeoff_creates_reasoned_stock_movement(self):
+        self.client.force_login(self.manager)
+
+        response = self.client.post(
+            reverse("backoffice_inventory"),
+            {
+                "inventory_action": "writeoff",
+                "writeoff-ingredient": self.banana.pk,
+                "writeoff-quantity": "50.00",
+                "writeoff-reason": StockMovement.MovementType.SPOILAGE,
+                "writeoff-note": "Повреждение упаковки",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(Ingredient.objects.get(pk=self.banana.pk).available_quantity, Decimal("950.00"))
+        self.assertTrue(
+            StockMovement.objects.filter(
+                ingredient=self.banana,
+                movement_type=StockMovement.MovementType.SPOILAGE,
+                note="Повреждение упаковки",
+            ).exists()
+        )
+        self.assertTrue(
+            ActionLog.objects.filter(action_type=ActionLog.ActionType.STOCK_WRITEOFF).exists()
+        )
+
+    def test_backoffice_inventory_exports_snapshot_xlsx(self):
+        self.client.force_login(self.manager)
+
+        response = self.client.get(
+            reverse("backoffice_inventory"),
+            {"export": "xlsx"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response["Content-Type"],
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+        self.assertIn("freshbalance-inventory-snapshot", response["Content-Disposition"])
+
+        workbook = load_workbook(io.BytesIO(response.content))
+        self.assertEqual(workbook.sheetnames[:3], ["Остатки", "Дефицит", "Партии"])
+        stock_sheet = workbook["Остатки"]
+        self.assertEqual(stock_sheet["A1"].value, "Остатки")
+        self.assertEqual(stock_sheet["A4"].value, "Банан")
+        self.assertEqual(stock_sheet["D4"].value, 1000)
+        batch_sheet = workbook["Партии"]
+        self.assertEqual(batch_sheet["A1"].value, "Партии")
+        self.assertEqual(batch_sheet["A4"].value, "Банан")
+
+    def test_backoffice_inventory_live_endpoint_returns_fragments(self):
+        self.client.force_login(self.manager)
+        response = self.client.get(reverse("backoffice_inventory_live"))
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertTrue(payload["ok"])
+        self.assertIn("metrics", payload["fragments"])
+        self.assertIn("status_panels", payload["fragments"])
+        self.assertIn("bottom_panels", payload["fragments"])
+        self.assertIn("Ингредиенты", payload["fragments"]["metrics"])
+        self.assertIn("Минимальные остатки", payload["fragments"]["status_panels"])
+        self.assertIn("Последние движения склада", payload["fragments"]["bottom_panels"])
+
+    def test_backoffice_order_creation_consumes_stock(self):
+        self.client.force_login(self.manager)
+
+        response = self.client.post(
+            reverse("backoffice_order_create"),
+            {
+                "customer_name": "Стол 3",
+                "phone": "",
+                "comment": "Без крышки",
+                "mark_as_paid": "on",
+                "payment_method": CustomerOrder.PaymentMethod.CASH,
+                f"item_{self.item.pk}": "2",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        order = CustomerOrder.objects.get()
+        self.assertEqual(order.source, CustomerOrder.Source.BACKOFFICE)
+        self.assertEqual(order.created_by, self.manager)
+        self.assertEqual(order.status, CustomerOrder.Status.PAID)
+        self.assertEqual(order.payment_method, CustomerOrder.PaymentMethod.CASH)
+        self.assertEqual(order.total_amount, Decimal("620.00"))
+        self.assertTrue(
+            OrderPayment.objects.filter(
+                order=order,
+                operation_type=OrderPayment.OperationType.CHARGE,
+                payment_method=CustomerOrder.PaymentMethod.CASH,
+                status=OrderPayment.Status.CAPTURED,
+            ).exists()
+        )
+        self.assertEqual(Ingredient.objects.get(pk=self.banana.pk).available_quantity, Decimal("760.00"))
+        self.assertTrue(
+            StockMovement.objects.filter(
+                order=order,
+                movement_type=StockMovement.MovementType.PRODUCTION,
+            ).exists()
+        )
+        self.assertTrue(
+            ActionLog.objects.filter(
+                action_type=ActionLog.ActionType.ORDER_CREATED,
+                target_id=order.pk,
+            ).exists()
+        )
+
+    def test_backoffice_order_create_exports_csv(self):
+        order = create_backoffice_order(
+            {
+                "customer_name": "Стол 5",
+                "phone": "",
+                "comment": "Без сахара",
+                "mark_as_paid": True,
+                "payment_method": CustomerOrder.PaymentMethod.CARD,
+            },
+            [(self.item, 1)],
+            actor=self.manager,
+        )
+
+        self.client.force_login(self.manager)
+        response = self.client.get(
+            reverse("backoffice_order_create"),
+            {"export": "csv"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "text/csv; charset=utf-8")
+        content = response.content.decode("utf-8-sig")
+        self.assertIn("Сводка", content)
+        self.assertIn("Меню", content)
+        self.assertIn("Protein Smoothie", content)
+        self.assertIn(order.order_number, content)
+
+    def test_backoffice_order_create_live_endpoint_returns_fragments(self):
+        order = create_backoffice_order(
+            {
+                "customer_name": "Стол live",
+                "phone": "",
+                "comment": "Без льда",
+                "mark_as_paid": False,
+                "payment_method": "",
+            },
+            [(self.item, 1)],
+            actor=self.manager,
+        )
+
+        self.client.force_login(self.manager)
+        response = self.client.get(
+            reverse("backoffice_order_create_live"),
+            {"order": order.order_number},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertTrue(payload["ok"])
+        self.assertIn("metrics", payload["fragments"])
+        self.assertIn("success_order", payload["fragments"])
+        self.assertIn("recent_orders", payload["fragments"])
+        self.assertIn(order.order_number, payload["fragments"]["success_order"])
+        self.assertIn("Последние заказы", payload["fragments"]["recent_orders"])
+        self.assertIn("Доступно позиций", payload["fragments"]["metrics"])
+
+    def test_backoffice_overview_live_endpoint_returns_fragments(self):
+        shift = self._create_active_shift()
+        create_backoffice_order(
+            {
+                "customer_name": "Обзор live",
+                "phone": "",
+                "comment": "Без сахара",
+                "mark_as_paid": True,
+                "payment_method": CustomerOrder.PaymentMethod.CARD,
+            },
+            [(self.item, 1)],
+            actor=self.manager,
+        )
+        ShiftCashOperation.objects.create(
+            shift_session=shift,
+            operation_type=ShiftCashOperation.OperationType.CASH_IN,
+            amount=Decimal("150.00"),
+            created_by=self.manager,
+            note="Размен",
+        )
+
+        self.client.force_login(self.manager)
+        response = self.client.get(reverse("backoffice_live"))
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertTrue(payload["ok"])
+        self.assertIn("Категории", payload["fragments"]["metrics"])
+        self.assertIn(shift.number, payload["fragments"]["current_shift"])
+        self.assertIn("Оперативная касса смены", payload["fragments"]["cash_analytics"])
+        self.assertIn("Обзор live", payload["fragments"]["side_panels"])
+        self.assertIn("Журнал действий сотрудников", payload["fragments"]["bottom_panels"])
+
+    def test_backoffice_pending_order_payment_creates_payment_record(self):
+        order = create_backoffice_order(
+            {
+                "customer_name": "Стол 9",
+                "phone": "",
+                "comment": "",
+                "mark_as_paid": False,
+                "payment_method": "",
+            },
+            [(self.item, 1)],
+            actor=self.manager,
+        )
+
+        self.client.force_login(self.manager)
+        response = self.client.post(
+            reverse("backoffice_order_payment", args=[order.pk]),
+            {
+                "next": reverse("backoffice_order_create"),
+                "payment_method": CustomerOrder.PaymentMethod.CARD,
+                "outcome": OrderPayment.Status.CAPTURED,
+                "external_reference": "slip-2048",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        order.refresh_from_db()
+        payment = OrderPayment.objects.get(order=order)
+        self.assertEqual(order.payment_status, CustomerOrder.PaymentStatus.PAID)
+        self.assertEqual(order.payment_method, CustomerOrder.PaymentMethod.CARD)
+        self.assertEqual(payment.operation_type, OrderPayment.OperationType.CHARGE)
+        self.assertEqual(payment.status, OrderPayment.Status.CAPTURED)
+        self.assertEqual(payment.external_reference, "slip-2048")
+        self.assertTrue(
+            ActionLog.objects.filter(
+                action_type=ActionLog.ActionType.ORDER_PAYMENT_CAPTURED,
+                target_id=payment.pk,
+            ).exists()
+        )
