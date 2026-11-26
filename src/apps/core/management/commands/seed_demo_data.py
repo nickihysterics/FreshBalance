@@ -730,3 +730,349 @@ class Command(BaseCommand):
             paid_at=paid_at,
             refunded_at=refunded_at,
         )
+
+    def _seed_procurement_history(self, refs):
+        manager = refs["users"]["manager"]
+        start_day = self.today - timedelta(days=self.months * 30 - 1)
+        ingredients = refs["ingredients"]
+        suppliers = refs["suppliers"]
+        ingredient_plan = [
+            ("GreenFarm Logistics", [("Шпинат", "1200.00"), ("Ягоды", "900.00"), ("Манго", "800.00")]),
+            ("Protein Dairy", [("Греческий йогурт", "2400.00"), ("Протеин", "600.00"), ("Овсянка", "1800.00")]),
+        ]
+
+        po_index = 1
+        for day_index in range(0, (self.today - start_day).days, 10):
+            day = start_day + timedelta(days=day_index)
+            supplier_name, plan_items = ingredient_plan[po_index % len(ingredient_plan)]
+            supplier = suppliers[supplier_name]
+            purchase_order = PurchaseOrder.objects.create(
+                supplier=supplier,
+                created_by=manager,
+                status=PurchaseOrder.Status.RECEIVED if day < self.today - timedelta(days=4) else PurchaseOrder.Status.PENDING,
+                expected_for=day + timedelta(days=supplier.lead_time_days),
+                comment="Автогенерированная поставка для демо-истории.",
+            )
+            created_at = self._aware_dt(day, 7, 30)
+            self._update_instance(
+                purchase_order,
+                number=self._document_number("PO", purchase_order.pk, created_at),
+                created_at=created_at,
+                updated_at=created_at,
+            )
+
+            for ingredient_name, quantity in plan_items:
+                item = PurchaseOrderItem.objects.create(
+                    purchase_order=purchase_order,
+                    ingredient=ingredients[ingredient_name],
+                    quantity=Decimal(quantity),
+                )
+                if item.pk is None:
+                    continue
+
+            if purchase_order.status != PurchaseOrder.Status.RECEIVED:
+                po_index += 1
+                continue
+
+            received_at = self._aware_dt(day + timedelta(days=supplier.lead_time_days), 10, 15)
+            self._update_instance(
+                purchase_order,
+                received_at=received_at,
+                updated_at=received_at,
+            )
+            for item in purchase_order.items.select_related("ingredient").all():
+                batch = StockBatch.objects.create(
+                    ingredient=item.ingredient,
+                    batch_code=f"{purchase_order.number}-{item.ingredient_id}",
+                    supplier=purchase_order.supplier.name,
+                    quantity_received=item.quantity,
+                    quantity_remaining=ZERO,
+                    received_at=received_at,
+                    expires_at=received_at.date() + timedelta(days=item.ingredient.shelf_life_days),
+                    notes=f"Историческая поставка по {purchase_order.number}",
+                )
+                movement = StockMovement.objects.create(
+                    ingredient=item.ingredient,
+                    batch=batch,
+                    created_by=manager,
+                    movement_type=StockMovement.MovementType.RECEIPT,
+                    quantity=item.quantity,
+                    note=f"Оприходование по {purchase_order.number}",
+                )
+                self._update_instance(movement, created_at=received_at)
+            po_index += 1
+
+        pending_supplier = suppliers["GreenFarm Logistics"]
+        pending_order = PurchaseOrder.objects.create(
+            supplier=pending_supplier,
+            created_by=manager,
+            status=PurchaseOrder.Status.PENDING,
+            expected_for=self.today + timedelta(days=1),
+            comment="Ожидаем пополнение манго и ягод к утренней смене.",
+        )
+        pending_created = self._aware_dt(self.today, 7, 45)
+        self._update_instance(
+            pending_order,
+            number=self._document_number("PO", pending_order.pk, pending_created),
+            created_at=pending_created,
+            updated_at=pending_created,
+        )
+        for ingredient_name, quantity in {
+            "Манго": Decimal("1200.00"),
+            "Ягоды": Decimal("600.00"),
+            "Шпинат": Decimal("500.00"),
+        }.items():
+            PurchaseOrderItem.objects.create(
+                purchase_order=pending_order,
+                ingredient=ingredients[ingredient_name],
+                quantity=quantity,
+            )
+        self.current_orders["pending_purchase_order"] = pending_order
+
+    def _seed_stocktake_history(self, refs):
+        manager = refs["users"]["manager"]
+        ingredients = refs["ingredients"]
+        for offset in [63, 35, 7]:
+            day = self.today - timedelta(days=offset)
+            session = StocktakeSession.objects.create(
+                created_by=manager,
+                status=StocktakeSession.Status.APPLIED,
+                is_shift_close=offset == 7,
+                comment="Плановая демо-инвентаризация.",
+            )
+            applied_at = self._aware_dt(day, 22, 10)
+            self._update_instance(
+                session,
+                number=self._document_number("STK", session.pk, applied_at),
+                applied_at=applied_at,
+                created_at=applied_at,
+            )
+            discrepancy_map = {
+                "Ягоды": (Decimal("1200.00"), Decimal("1160.00"), StocktakeLine.DiscrepancyReason.SPOILAGE),
+                "Протеин": (Decimal("3000.00"), Decimal("3040.00"), StocktakeLine.DiscrepancyReason.UNRECORDED_RECEIPT),
+                "Шпинат": (Decimal("900.00"), Decimal("860.00"), StocktakeLine.DiscrepancyReason.COUNT_ERROR),
+            }
+            for ingredient_name, (expected, actual, reason) in discrepancy_map.items():
+                line = StocktakeLine.objects.create(
+                    session=session,
+                    ingredient=ingredients[ingredient_name],
+                    expected_quantity=expected,
+                    actual_quantity=actual,
+                    discrepancy_reason=reason,
+                    note="Автогенерированное расхождение для демонстрации аналитики.",
+                )
+                difference = line.difference_quantity
+                if difference == ZERO:
+                    continue
+                movement_type = (
+                    StockMovement.MovementType.STOCKTAKE_SURPLUS
+                    if difference > ZERO
+                    else StockMovement.MovementType.STOCKTAKE_SHORTAGE
+                )
+                movement = StockMovement.objects.create(
+                    ingredient=line.ingredient,
+                    batch=None,
+                    created_by=manager,
+                    movement_type=movement_type,
+                    quantity=abs(difference),
+                    note=f"Инвентаризация {session.number}",
+                )
+                self._update_instance(movement, created_at=applied_at)
+            if offset == 7:
+                self.current_orders["latest_stocktake"] = session
+
+    def _seed_shift_history(self, refs, orders_by_day):
+        manager = refs["users"]["manager"]
+        waiter = refs["users"]["waiter"]
+        barista = refs["users"]["barista"]
+        operations = refs["users"]["operations"]
+
+        for day, orders in orders_by_day.items():
+            assigned_staff = [manager, waiter, barista]
+            started_at = self._aware_dt(day, 8, 0)
+            shift = ShiftSession.objects.create(
+                status=ShiftSession.Status.OPEN if day == self.today else ShiftSession.Status.CLOSED,
+                opened_by=manager,
+                opened_by_name=self._staff_name(manager),
+                opened_by_role=self._staff_role_label(manager),
+                started_at=started_at,
+                opening_cash_amount=Decimal("1500.00"),
+                comment="Демо-смена FreshBalance.",
+                assigned_staff_summary=self._assigned_staff_summary(assigned_staff),
+            )
+            shift.assigned_staff.set(assigned_staff)
+            self._update_instance(
+                shift,
+                number=self._document_number("SHF", shift.pk, started_at),
+                created_at=started_at,
+            )
+
+            cash_in = ShiftCashOperation.objects.create(
+                shift_session=shift,
+                operation_type=ShiftCashOperation.OperationType.CASH_IN,
+                amount=Decimal("300.00"),
+                note="Размен на старт смены.",
+                created_by=manager,
+            )
+            self._update_instance(cash_in, created_at=started_at + timedelta(minutes=5))
+
+            if day == self.today:
+                self.current_orders["open_shift"] = shift
+                continue
+
+            if day.day % 9 == 0:
+                expense = ShiftCashOperation.objects.create(
+                    shift_session=shift,
+                    operation_type=ShiftCashOperation.OperationType.EXPENSE,
+                    amount=Decimal("180.00"),
+                    note="Хозяйственные закупки в течение смены.",
+                    created_by=operations,
+                )
+                self._update_instance(expense, created_at=self._aware_dt(day, 15, 20))
+
+            closed_at = self._aware_dt(day, 22, 5)
+            summary = self._build_shift_summary(orders, shift)
+            closure = ShiftClosure.objects.create(
+                shift_session=shift,
+                opened_by=manager,
+                closed_by=operations,
+                opened_by_name=self._staff_name(manager),
+                opened_by_role=self._staff_role_label(manager),
+                closed_by_name=self._staff_name(operations),
+                closed_by_role=self._staff_role_label(operations),
+                started_at=started_at,
+                closed_at=closed_at,
+                stocktake_session=(
+                    self.current_orders.get("latest_stocktake")
+                    if day == self.today - timedelta(days=7)
+                    else None
+                ),
+                comment="Автогенерированное закрытие смены.",
+                opening_cash_amount=summary["opening_cash_amount"],
+                expected_cash_amount=summary["expected_cash_amount"],
+                actual_cash_amount=summary["actual_cash_amount"],
+                cash_variance_amount=summary["cash_variance_amount"],
+                orders_count=summary["orders_count"],
+                paid_orders_count=summary["paid_orders_count"],
+                pending_payment_orders_count=summary["pending_payment_orders_count"],
+                refunded_orders_count=summary["refunded_orders_count"],
+                completed_orders_count=summary["completed_orders_count"],
+                cancelled_orders_count=summary["cancelled_orders_count"],
+                revenue_total=summary["revenue_total"],
+                average_check=summary["average_check"],
+                writeoff_events_count=summary["writeoff_events_count"],
+                stocktake_discrepancy_lines_count=summary["stocktake_discrepancy_lines_count"],
+                top_menu_item_name=summary["top_menu_item_name"],
+                top_menu_item_quantity=summary["top_menu_item_quantity"],
+                source_summary=summary["source_summary"],
+                payment_summary=summary["payment_summary"],
+                payment_method_summary=summary["payment_method_summary"],
+                cash_operation_summary=summary["cash_operation_summary"],
+                cash_sales_total=summary["cash_sales_total"],
+                cashless_sales_total=summary["cashless_sales_total"],
+                cash_refunds_total=summary["cash_refunds_total"],
+                cash_operations_total=summary["cash_operations_total"],
+                assigned_staff_summary=self._assigned_staff_summary(assigned_staff),
+                desk_staff_summary=summary["desk_staff_summary"],
+                kitchen_staff_summary=summary["kitchen_staff_summary"],
+            )
+            self._update_instance(
+                closure,
+                number=self._document_number("CLS", closure.pk, closed_at),
+                created_at=closed_at,
+            )
+            self._update_instance(shift, closed_at=closed_at)
+
+    def _tune_current_inventory(self, refs):
+        berries = refs["active_batches"]["Ягоды"]
+        spinach = refs["active_batches"]["Шпинат"]
+        mango = refs["active_batches"]["Манго"]
+
+        self._update_instance(berries, quantity_remaining=Decimal("70.00"))
+        self._update_instance(spinach, quantity_remaining=Decimal("135.00"))
+        self._update_instance(
+            mango,
+            quantity_remaining=Decimal("180.00"),
+            expires_at=self.today - timedelta(days=1),
+        )
+
+    def _rebuild_recent_action_log(self, refs):
+        ActionLog.objects.all().delete()
+        manager = refs["users"]["manager"]
+        operations = refs["users"]["operations"]
+        barista = refs["users"]["barista"]
+
+        log_specs = [
+            (
+                manager,
+                ActionLog.ActionType.SHIFT_OPENED,
+                self.current_orders["open_shift"],
+                f"Открыта смена {self.current_orders['open_shift'].number} с остатком 1500.00 ₽.",
+                self._aware_dt(self.today, 8, 0),
+            ),
+            (
+                manager,
+                ActionLog.ActionType.PURCHASE_ORDER_CREATED,
+                self.current_orders["pending_purchase_order"],
+                f"Создан заказ поставщику {self.current_orders['pending_purchase_order'].number} на пополнение манго и ягод.",
+                self._aware_dt(self.today, 7, 45),
+            ),
+            (
+                barista,
+                ActionLog.ActionType.ORDER_STATUS_CHANGED,
+                self.current_orders["kitchen_preparing"],
+                f"Заказ {self.current_orders['kitchen_preparing'].order_number} переведен в статус 'Готовится'.",
+                self._aware_dt(self.today, 10, 17),
+            ),
+            (
+                barista,
+                ActionLog.ActionType.ORDER_STATUS_CHANGED,
+                self.current_orders["kitchen_ready"],
+                f"Заказ {self.current_orders['kitchen_ready'].order_number} переведен в статус 'Готов'.",
+                self._aware_dt(self.today, 11, 38),
+            ),
+            (
+                operations,
+                ActionLog.ActionType.ORDER_PAYMENT_CAPTURED,
+                self.current_orders["completed_split"].payments.filter(
+                    operation_type=OrderPayment.OperationType.CHARGE
+                ).first(),
+                f"По заказу {self.current_orders['completed_split'].order_number} проведена первая часть split-оплаты.",
+                self._aware_dt(self.today, 12, 8),
+            ),
+            (
+                manager,
+                ActionLog.ActionType.ORDER_ITEM_REFUNDED,
+                self.current_orders["completed_partial_refund"],
+                f"По заказу {self.current_orders['completed_partial_refund'].order_number} оформлен частичный возврат позиции.",
+                self._aware_dt(self.today, 13, 46),
+            ),
+            (
+                manager,
+                ActionLog.ActionType.ORDER_CANCELLED,
+                self.current_orders["cancelled_paid"],
+                f"Заказ {self.current_orders['cancelled_paid'].order_number} отменен с возвратом оплаты.",
+                self._aware_dt(self.today, 14, 18),
+            ),
+            (
+                operations,
+                ActionLog.ActionType.STOCKTAKE_COMPLETED,
+                self.current_orders["latest_stocktake"],
+                f"Проведена инвентаризация {self.current_orders['latest_stocktake'].number}.",
+                self._aware_dt(self.today - timedelta(days=7), 22, 10),
+            ),
+        ]
+
+        for actor, action_type, target, description, created_at in log_specs:
+            log = ActionLog.objects.create(
+                actor=actor,
+                actor_name=self._staff_name(actor),
+                actor_role=self._staff_role_label(actor),
+                action_type=action_type,
+                target_type=target.__class__.__name__,
+                target_id=target.pk,
+                target_repr=str(target),
+                description=description,
+                metadata={"seeded": True},
+            )
+            self._update_instance(log, created_at=created_at)
