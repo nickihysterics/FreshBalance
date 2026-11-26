@@ -4775,3 +4775,367 @@ def backoffice_reports_live(request):
             "updated_at": timezone.localtime().isoformat(),
         }
     )
+
+
+@role_required(*SHIFT_OPEN_ROLES)
+def backoffice_shift_open(request):
+    _categories, menu_items = _public_menu()
+    staff_queryset = _staff_queryset()
+    active_shifts = list(_active_shift_sessions())
+    active_shift_queryset = _active_shift_sessions()
+    active_shift_summary = _build_shift_open_summary(active_shifts)
+    export_format = request.GET.get("export")
+    if request.method == "GET" and export_format in {"csv", "xlsx"}:
+        sections = _build_shift_open_export_sections(active_shifts, active_shift_summary)
+        filename = _build_snapshot_export_filename("shift-open", export_format)
+        if export_format == "csv":
+            return _render_tabular_csv(filename, sections)
+        return _render_tabular_xlsx(filename, sections)
+
+    action = request.POST.get("shift_action")
+    form = ShiftOpenForm(
+        request.POST if action == "open_shift" else None,
+        staff_queryset=staff_queryset,
+        initial_opened_by=request.user,
+    )
+    cash_operation_form = ShiftCashOperationForm(
+        request.POST if action == "cash_operation" else None,
+        shift_queryset=active_shift_queryset,
+    )
+
+    if request.method == "POST" and action == "open_shift" and form.is_valid():
+        try:
+            shift_session = _open_shift_session(
+                started_at=form.cleaned_data["started_at"],
+                opening_cash_amount=form.cleaned_data["opening_cash_amount"],
+                assigned_staff=list(form.cleaned_data["assigned_staff"]),
+                comment=form.cleaned_data.get("comment", ""),
+                actor=request.user,
+            )
+        except ValidationError as exc:
+            for error in exc.messages:
+                form.add_error(None, error)
+        else:
+            messages.success(request, f"Смена {shift_session.number} открыта.")
+            return redirect(f"{reverse('backoffice_shift_open')}?shift={shift_session.number}")
+    elif request.method == "POST" and action == "cash_operation" and cash_operation_form.is_valid():
+        operation = _create_shift_cash_operation(
+            shift_session=cash_operation_form.cleaned_data["shift_session"],
+            operation_type=cash_operation_form.cleaned_data["operation_type"],
+            amount=cash_operation_form.cleaned_data["amount"],
+            note=cash_operation_form.cleaned_data.get("note", ""),
+            actor=request.user,
+        )
+        messages.success(
+            request,
+            (
+                f"Кассовая операция '{operation.get_operation_type_display()}' "
+                f"на сумму {operation.amount} ₽ сохранена."
+            ),
+        )
+        return redirect(f"{reverse('backoffice_shift_open')}?shift={operation.shift_session.number}")
+
+    return render(
+        request,
+        "core/backoffice_shift_open.html",
+        {
+            "project_name": settings.PROJECT_NAME,
+            "backoffice_nav": _backoffice_navigation(request.user, "shift_open"),
+            "form": form,
+            "cash_operation_form": cash_operation_form,
+            "export_csv_url": _build_export_url(request, "csv"),
+            "export_xlsx_url": _build_export_url(request, "xlsx"),
+            **_staff_ui_context(request),
+            **_build_backoffice_shift_open_live_context(request, menu_items=menu_items),
+        },
+    )
+
+
+@role_required(*SHIFT_OPEN_ROLES)
+def backoffice_shift_open_live(request):
+    if request.method != "GET":
+        return JsonResponse({"ok": False, "error": "method_not_allowed"}, status=405)
+
+    _categories, menu_items = _public_menu()
+    return JsonResponse(
+        {
+            "ok": True,
+            "fragments": _render_backoffice_shift_open_live_payload(request, menu_items=menu_items),
+            "updated_at": timezone.localtime().isoformat(),
+        }
+    )
+
+
+@role_required(*SHIFT_CLOSE_ROLES)
+def backoffice_shift_close(request):
+    _categories, menu_items = _public_menu()
+    preview_query_keys = {"shift_session", "closed_at", "stocktake_session", "actual_cash_amount"}
+    data = (
+        request.POST
+        if request.method == "POST"
+        else (request.GET if any(key in request.GET for key in preview_query_keys) else None)
+    )
+    shift_close_state = _resolve_shift_close_state(request, data=data)
+    form = shift_close_state["form"]
+    selected_shift = shift_close_state["selected_shift"]
+    preview_started_at = shift_close_state["preview_started_at"]
+    preview_closed_at = shift_close_state["preview_closed_at"]
+    selected_stocktake = shift_close_state["selected_stocktake"]
+    preview_snapshot = shift_close_state["preview_snapshot"]
+    active_shift_sessions = shift_close_state["active_shift_sessions"]
+    recent_shift_closures = shift_close_state["recent_shift_closures"]
+    recent_cash_operations = shift_close_state["recent_cash_operations"]
+    export_format = request.GET.get("export")
+    if request.method == "GET" and export_format in {"csv", "xlsx"}:
+        sections = _build_shift_close_export_sections(
+            active_shift_sessions,
+            selected_shift,
+            preview_started_at,
+            preview_closed_at,
+            selected_stocktake,
+            preview_snapshot,
+        )
+        filename = _build_snapshot_export_filename("shift-close", export_format)
+        if export_format == "csv":
+            return _render_tabular_csv(filename, sections)
+        return _render_tabular_xlsx(filename, sections)
+
+    if request.method == "POST" and form.is_valid() and selected_shift is not None:
+        closure = _create_shift_closure(
+            shift_session=form.cleaned_data["shift_session"],
+            closed_at=form.cleaned_data["closed_at"],
+            stocktake_session=form.cleaned_data["stocktake_session"],
+            actual_cash_amount=form.cleaned_data["actual_cash_amount"],
+            comment=form.cleaned_data.get("comment", ""),
+            actor=request.user,
+        )
+        messages.success(request, f"Смена {closure.number} закрыта и snapshot сохранен.")
+        return redirect(f"{reverse('backoffice_shift_close')}?closure={closure.number}")
+
+    return render(
+        request,
+        "core/backoffice_shift_close.html",
+        {
+            "project_name": settings.PROJECT_NAME,
+            "backoffice_nav": _backoffice_navigation(request.user, "shift_close"),
+            "form": form,
+            "export_csv_url": _build_export_url(request, "csv"),
+            "export_xlsx_url": _build_export_url(request, "xlsx"),
+            **_staff_ui_context(request),
+            **_build_backoffice_shift_close_live_context(request, menu_items=menu_items),
+        },
+    )
+
+
+@role_required(*SHIFT_CLOSE_ROLES)
+def backoffice_shift_close_live(request):
+    if request.method != "GET":
+        return JsonResponse({"ok": False, "error": "method_not_allowed"}, status=405)
+
+    _categories, menu_items = _public_menu()
+    return JsonResponse(
+        {
+            "ok": True,
+            "fragments": _render_backoffice_shift_close_live_payload(request, menu_items=menu_items),
+            "updated_at": timezone.localtime().isoformat(),
+        }
+    )
+
+
+@role_required(*SHIFT_CLOSE_ROLES)
+def backoffice_shift_close_print(request, closure_id):
+    closure = get_object_or_404(
+        ShiftClosure.objects.select_related("shift_session", "opened_by", "closed_by", "stocktake_session"),
+        pk=closure_id,
+    )
+    return render(
+        request,
+        "core/backoffice_shift_close_print.html",
+        {
+            "project_name": settings.PROJECT_NAME,
+            "closure": closure,
+            **_staff_ui_context(request),
+        },
+    )
+
+
+@role_required(*STOCKTAKE_ROLES)
+def backoffice_stocktake(request):
+    _categories, menu_items = _public_menu()
+    ingredients = list(
+        Ingredient.objects.filter(is_active=True).prefetch_related("batches").order_by("name")
+    )
+    form = StocktakeForm(request.POST or None, ingredients=ingredients)
+    (
+        report_filter_form,
+        date_from,
+        date_to,
+        _selected_source,
+        _selected_payment_method,
+        _selected_payment_scope,
+    ) = _resolve_report_period(request)
+    stocktake_report = _build_stocktake_reports(date_from, date_to)
+    export_format = request.GET.get("export")
+    if request.method == "GET" and export_format in {"csv", "xlsx"}:
+        sections = _build_stocktake_export_sections(date_from, date_to, stocktake_report)
+        filename = _build_period_export_filename("stocktake", date_from, date_to, export_format)
+        if export_format == "csv":
+            return _render_tabular_csv(filename, sections)
+        return _render_tabular_xlsx(filename, sections)
+
+    if request.method == "POST" and form.is_valid():
+        session = complete_stocktake(
+            form.cleaned_data.get("comment", ""),
+            form.get_counted_items(),
+            actor=request.user,
+            is_shift_close=form.cleaned_data.get("is_shift_close", False),
+        )
+        messages.success(
+            request,
+            f"Инвентаризация {session.number} проведена и остатки пересчитаны.",
+        )
+        return redirect(f"{reverse('backoffice_stocktake')}?session={session.number}")
+
+    return render(
+        request,
+        "core/backoffice_stocktake.html",
+        {
+            "project_name": settings.PROJECT_NAME,
+            "backoffice_nav": _backoffice_navigation(request.user, "stocktake"),
+            "form": form,
+            "count_rows": form.get_count_rows(),
+            "report_filter_form": report_filter_form,
+            "date_from": date_from,
+            "date_to": date_to,
+            "export_csv_url": _build_export_url(request, "csv"),
+            "export_xlsx_url": _build_export_url(request, "xlsx"),
+            **_staff_ui_context(request),
+            **_build_backoffice_stocktake_live_context(request, menu_items=menu_items),
+        },
+    )
+
+
+@role_required(*STOCKTAKE_ROLES)
+def backoffice_stocktake_live(request):
+    if request.method != "GET":
+        return JsonResponse({"ok": False, "error": "method_not_allowed"}, status=405)
+
+    _categories, menu_items = _public_menu()
+    return JsonResponse(
+        {
+            "ok": True,
+            "fragments": _render_backoffice_stocktake_live_payload(request, menu_items=menu_items),
+            "updated_at": timezone.localtime().isoformat(),
+        }
+    )
+
+
+@role_required(*PROCUREMENT_ROLES)
+def backoffice_procurement(request):
+    _categories, menu_items = _public_menu()
+    all_ingredients = list(
+        Ingredient.objects.filter(is_active=True)
+        .select_related("preferred_supplier")
+        .prefetch_related("batches")
+        .order_by("name")
+    )
+    selected_supplier = _resolve_procurement_supplier(request)
+    ingredients = all_ingredients
+    if selected_supplier is not None:
+        ingredients = [
+            ingredient
+            for ingredient in all_ingredients
+            if ingredient.preferred_supplier_id == selected_supplier.pk
+        ]
+
+    action = request.POST.get("procurement_action") if request.method == "POST" else ""
+    supplier_form = SupplierForm(
+        request.POST if action == "create_supplier" else None,
+        prefix="supplier",
+    )
+    purchase_order_form = PurchaseOrderForm(
+        request.POST if action == "create_order" else None,
+        ingredients=ingredients,
+        selected_supplier=selected_supplier,
+        prefix="purchase",
+    )
+
+    if request.method == "POST":
+        if action == "create_supplier" and supplier_form.is_valid():
+            supplier = create_supplier(supplier_form.cleaned_data, actor=request.user)
+            messages.success(request, f"Поставщик '{supplier.name}' добавлен.")
+            return redirect(f"{reverse('backoffice_procurement')}?supplier={supplier.pk}")
+
+        if action == "create_order" and purchase_order_form.is_valid():
+            purchase_order = create_purchase_order(
+                purchase_order_form.cleaned_data,
+                purchase_order_form.get_selected_items(),
+                actor=request.user,
+            )
+            messages.success(
+                request,
+                f"Заказ поставщику {purchase_order.number} сформирован.",
+            )
+            return redirect(
+                f"{reverse('backoffice_procurement')}?po={purchase_order.number}&supplier={purchase_order.supplier_id}"
+            )
+
+        if action == "receive_order":
+            purchase_order = get_object_or_404(PurchaseOrder, pk=request.POST.get("purchase_order_id"))
+            try:
+                created_batches = receive_purchase_order(purchase_order, actor=request.user)
+            except ValidationError as exc:
+                error_message = exc.messages[0] if exc.messages else "Не удалось принять поставку."
+                messages.error(request, error_message)
+            else:
+                messages.success(
+                    request,
+                    (
+                        f"Заказ {purchase_order.number} принят на склад. "
+                        f"Создано партий: {len(created_batches)}."
+                    ),
+                )
+            return redirect(f"{reverse('backoffice_procurement')}?supplier={purchase_order.supplier_id}")
+
+    export_format = request.GET.get("export")
+    if request.method == "GET" and export_format in {"csv", "xlsx"}:
+        sections = _build_procurement_export_sections(
+            all_ingredients,
+            selected_supplier,
+            *_build_procurement_supplier_snapshots(all_ingredients),
+        )
+        filename = _build_snapshot_export_filename("procurement", export_format)
+        if export_format == "csv":
+            return _render_tabular_csv(filename, sections)
+        return _render_tabular_xlsx(filename, sections)
+
+    return render(
+        request,
+        "core/backoffice_procurement.html",
+        {
+            "project_name": settings.PROJECT_NAME,
+            "backoffice_nav": _backoffice_navigation(request.user, "procurement"),
+            "supplier_form": supplier_form,
+            "purchase_order_form": purchase_order_form,
+            "purchase_order_rows": purchase_order_form.get_ingredient_rows(),
+            "export_csv_url": _build_export_url(request, "csv"),
+            "export_xlsx_url": _build_export_url(request, "xlsx"),
+            **_staff_ui_context(request),
+            **_build_backoffice_procurement_live_context(request, menu_items=menu_items),
+        },
+    )
+
+
+@role_required(*PROCUREMENT_ROLES)
+def backoffice_procurement_live(request):
+    if request.method != "GET":
+        return JsonResponse({"ok": False, "error": "method_not_allowed"}, status=405)
+
+    _categories, menu_items = _public_menu()
+    return JsonResponse(
+        {
+            "ok": True,
+            "fragments": _render_backoffice_procurement_live_payload(request, menu_items=menu_items),
+            "updated_at": timezone.localtime().isoformat(),
+        }
+    )
