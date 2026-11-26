@@ -5139,3 +5139,376 @@ def backoffice_procurement_live(request):
             "updated_at": timezone.localtime().isoformat(),
         }
     )
+
+
+@role_required(*MENU_ROLES)
+def backoffice_menu(request):
+    categories, menu_items = _menu_catalog()
+    ingredients = list(
+        Ingredient.objects.select_related("preferred_supplier")
+        .prefetch_related("batches")
+        .order_by("name")
+    )
+    export_format = request.GET.get("export")
+    if request.method == "GET" and export_format in {"csv", "xlsx"}:
+        sections = _build_menu_export_sections(categories, menu_items, ingredients)
+        filename = _build_snapshot_export_filename("menu-catalog", export_format)
+        if export_format == "csv":
+            return _render_tabular_csv(filename, sections)
+        return _render_tabular_xlsx(filename, sections)
+
+    action = request.POST.get("menu_action") if request.method == "POST" else ""
+    (
+        selected_category,
+        selected_menu_item,
+        selected_ingredient,
+        selected_recipe_item,
+    ) = _resolve_menu_management_selection(request)
+    (
+        category_form,
+        ingredient_form,
+        menu_item_form,
+        recipe_item_form,
+    ) = _build_menu_management_forms(
+        request=request,
+        action=action,
+        selected_category=selected_category,
+        selected_menu_item=selected_menu_item,
+        selected_ingredient=selected_ingredient,
+        selected_recipe_item=selected_recipe_item,
+    )
+    selected_category_state = _category_lifecycle_state(selected_category)
+    selected_menu_item_state = _menu_item_lifecycle_state(selected_menu_item)
+    selected_ingredient_state = _ingredient_lifecycle_state(selected_ingredient)
+
+    if request.method == "POST":
+        if action == "save_category" and category_form.is_valid():
+            is_create = category_form.instance.pk is None
+            category = category_form.save()
+            messages.success(
+                request,
+                (
+                    f"Категория '{category.name}' добавлена."
+                    if is_create
+                    else f"Категория '{category.name}' обновлена."
+                ),
+            )
+            return redirect(_menu_management_url(category=category))
+
+        if action == "archive_category":
+            category = _selected_object(MenuCategory.objects.all(), request.POST.get("category_id"))
+            if category is None:
+                messages.error(request, "Категория не найдена.")
+                return redirect("backoffice_menu")
+            _archive_category(category, actor=request.user)
+            messages.success(request, f"Категория '{category.name}' архивирована.")
+            return redirect(_menu_management_url(category=category))
+
+        if action == "restore_category":
+            category = _selected_object(MenuCategory.objects.all(), request.POST.get("category_id"))
+            if category is None:
+                messages.error(request, "Категория не найдена.")
+                return redirect("backoffice_menu")
+            _restore_category(category, actor=request.user)
+            messages.success(request, f"Категория '{category.name}' восстановлена.")
+            return redirect(_menu_management_url(category=category))
+
+        if action == "delete_category":
+            category = _selected_object(MenuCategory.objects.all(), request.POST.get("category_id"))
+            if category is None:
+                messages.error(request, "Категория не найдена.")
+                return redirect("backoffice_menu")
+            category_state = _category_lifecycle_state(category)
+            if not category_state["can_delete"]:
+                messages.error(
+                    request,
+                    (
+                        f"Нельзя удалить категорию '{category.name}', пока с ней связаны "
+                        f"{_format_blockers_text(category_state['blockers'])}."
+                    ),
+                )
+                return redirect(_menu_management_url(category=category))
+            _delete_category(category, actor=request.user)
+            messages.success(request, f"Категория '{category.name}' удалена.")
+            return redirect("backoffice_menu")
+
+        if action == "save_ingredient" and ingredient_form.is_valid():
+            is_create = ingredient_form.instance.pk is None
+            ingredient = ingredient_form.save()
+            messages.success(
+                request,
+                (
+                    f"Ингредиент '{ingredient.name}' добавлен."
+                    if is_create
+                    else f"Ингредиент '{ingredient.name}' обновлен."
+                ),
+            )
+            return redirect(_menu_management_url(ingredient=ingredient))
+
+        if action == "archive_ingredient":
+            ingredient = _selected_object(
+                Ingredient.objects.select_related("preferred_supplier").prefetch_related("batches"),
+                request.POST.get("ingredient_id"),
+            )
+            if ingredient is None:
+                messages.error(request, "Ингредиент не найден.")
+                return redirect("backoffice_menu")
+            _archive_ingredient(ingredient, actor=request.user)
+            messages.success(request, f"Ингредиент '{ingredient.name}' архивирован.")
+            return redirect(_menu_management_url(ingredient=ingredient))
+
+        if action == "restore_ingredient":
+            ingredient = _selected_object(
+                Ingredient.objects.select_related("preferred_supplier").prefetch_related("batches"),
+                request.POST.get("ingredient_id"),
+            )
+            if ingredient is None:
+                messages.error(request, "Ингредиент не найден.")
+                return redirect("backoffice_menu")
+            _restore_ingredient(ingredient, actor=request.user)
+            messages.success(request, f"Ингредиент '{ingredient.name}' восстановлен.")
+            return redirect(_menu_management_url(ingredient=ingredient))
+
+        if action == "delete_ingredient":
+            ingredient = _selected_object(
+                Ingredient.objects.select_related("preferred_supplier").prefetch_related("batches"),
+                request.POST.get("ingredient_id"),
+            )
+            if ingredient is None:
+                messages.error(request, "Ингредиент не найден.")
+                return redirect("backoffice_menu")
+            ingredient_state = _ingredient_lifecycle_state(ingredient)
+            if not ingredient_state["can_delete"]:
+                messages.error(
+                    request,
+                    (
+                        f"Нельзя удалить ингредиент '{ingredient.name}', пока с ним связаны "
+                        f"{_format_blockers_text(ingredient_state['blockers'])}."
+                    ),
+                )
+                return redirect(_menu_management_url(ingredient=ingredient))
+            _delete_ingredient(ingredient, actor=request.user)
+            messages.success(request, f"Ингредиент '{ingredient.name}' удален.")
+            return redirect("backoffice_menu")
+
+        if action == "save_menu_item" and menu_item_form.is_valid():
+            is_create = menu_item_form.instance.pk is None
+            menu_item = menu_item_form.save()
+            messages.success(
+                request,
+                (
+                    f"Позиция '{menu_item.name}' добавлена в меню."
+                    if is_create
+                    else f"Позиция '{menu_item.name}' обновлена."
+                ),
+            )
+            return redirect(_menu_management_url(category=menu_item.category, item=menu_item))
+
+        if action == "archive_menu_item":
+            menu_item = _selected_object(
+                MenuItem.objects.select_related("category"),
+                request.POST.get("item_id"),
+            )
+            if menu_item is None:
+                messages.error(request, "Позиция меню не найдена.")
+                return redirect("backoffice_menu")
+            _archive_menu_item(menu_item, actor=request.user)
+            messages.success(request, f"Позиция '{menu_item.name}' снята с публикации.")
+            return redirect(_menu_management_url(category=menu_item.category, item=menu_item))
+
+        if action == "restore_menu_item":
+            menu_item = _selected_object(
+                MenuItem.objects.select_related("category"),
+                request.POST.get("item_id"),
+            )
+            if menu_item is None:
+                messages.error(request, "Позиция меню не найдена.")
+                return redirect("backoffice_menu")
+            _restore_menu_item(menu_item, actor=request.user)
+            messages.success(request, f"Позиция '{menu_item.name}' опубликована снова.")
+            return redirect(_menu_management_url(category=menu_item.category, item=menu_item))
+
+        if action == "delete_menu_item":
+            menu_item = _selected_object(
+                MenuItem.objects.select_related("category"),
+                request.POST.get("item_id"),
+            )
+            if menu_item is None:
+                messages.error(request, "Позиция меню не найдена.")
+                return redirect("backoffice_menu")
+            menu_item_state = _menu_item_lifecycle_state(menu_item)
+            if not menu_item_state["can_delete"]:
+                messages.error(
+                    request,
+                    (
+                        f"Нельзя удалить позицию '{menu_item.name}', пока с ней связаны "
+                        f"{_format_blockers_text(menu_item_state['blockers'])}."
+                    ),
+                )
+                return redirect(_menu_management_url(category=menu_item.category, item=menu_item))
+            category = menu_item.category
+            menu_item_name = menu_item.name
+            _delete_menu_item(menu_item, actor=request.user)
+            messages.success(request, f"Позиция '{menu_item_name}' удалена.")
+            return redirect(_menu_management_url(category=category))
+
+        if action == "save_recipe_item" and recipe_item_form.is_valid():
+            is_create = recipe_item_form.instance.pk is None
+            recipe_item = recipe_item_form.save()
+            messages.success(
+                request,
+                (
+                    f"Строка техкарты для '{recipe_item.menu_item.name}' добавлена."
+                    if is_create
+                    else f"Строка техкарты для '{recipe_item.menu_item.name}' обновлена."
+                ),
+            )
+            return redirect(
+                _menu_management_url(
+                    category=recipe_item.menu_item.category,
+                    item=recipe_item.menu_item,
+                    ingredient=recipe_item.ingredient,
+                    recipe=recipe_item,
+                )
+            )
+
+        if action == "delete_recipe_item":
+            recipe_item = _selected_object(
+                RecipeItem.objects.select_related("menu_item__category", "ingredient"),
+                request.POST.get("recipe_id"),
+            )
+            if recipe_item is None:
+                messages.error(request, "Строка техкарты не найдена.")
+                return redirect("backoffice_menu")
+
+            menu_item = recipe_item.menu_item
+            category = menu_item.category
+            ingredient = recipe_item.ingredient
+            recipe_item.delete()
+            messages.success(
+                request,
+                f"Ингредиент '{ingredient.name}' удален из техкарты позиции '{menu_item.name}'.",
+            )
+            return redirect(_menu_management_url(category=category, item=menu_item))
+
+    if selected_menu_item is not None:
+        selected_menu_item.recipe_card = selected_menu_item._recipe_items_list()
+
+    return render(
+        request,
+        "core/backoffice_menu.html",
+        {
+            "project_name": settings.PROJECT_NAME,
+            "backoffice_nav": _backoffice_navigation(request.user, "menu"),
+            "categories": categories,
+            "ingredients": ingredients,
+            "category_form": category_form,
+            "ingredient_form": ingredient_form,
+            "menu_item_form": menu_item_form,
+            "recipe_item_form": recipe_item_form,
+            "selected_category": selected_category,
+            "selected_menu_item": selected_menu_item,
+            "selected_ingredient": selected_ingredient,
+            "selected_recipe_item": selected_recipe_item,
+            "selected_category_state": selected_category_state,
+            "selected_menu_item_state": selected_menu_item_state,
+            "selected_ingredient_state": selected_ingredient_state,
+            **_staff_ui_context(request),
+            **_menu_catalog_metrics(categories, menu_items),
+        },
+    )
+
+
+@role_required(*INVENTORY_ROLES)
+def backoffice_inventory(request):
+    _categories, menu_items = _public_menu()
+    export_format = request.GET.get("export")
+    if request.method == "GET" and export_format in {"csv", "xlsx"}:
+        ingredients = list(
+            Ingredient.objects.select_related("preferred_supplier")
+            .prefetch_related("batches")
+            .order_by("name")
+        )
+        stop_list_items = [item for item in menu_items if item.is_on_stop_list]
+        sections = _build_inventory_export_sections(ingredients, stop_list_items)
+        filename = _build_snapshot_export_filename("inventory-snapshot", export_format)
+        if export_format == "csv":
+            return _render_tabular_csv(filename, sections)
+        return _render_tabular_xlsx(filename, sections)
+
+    action = request.POST.get("inventory_action") if request.method == "POST" else ""
+    receipt_form = StockReceiptForm(
+        request.POST if action == "receipt" else None,
+        prefix="receipt",
+    )
+    writeoff_form = StockWriteOffForm(
+        request.POST if action == "writeoff" else None,
+        prefix="writeoff",
+    )
+
+    if request.method == "POST":
+        if action == "receipt" and receipt_form.is_valid():
+            batch = receipt_form.save()
+            record_stock_receipt(batch, actor=request.user)
+            messages.success(
+                request,
+                (
+                    f"Партия {batch.batch_code or 'без кода'} для ингредиента "
+                    f"'{batch.ingredient.name}' оприходована."
+                ),
+            )
+            return redirect("backoffice_inventory")
+
+        if action == "writeoff" and writeoff_form.is_valid():
+            ingredient = writeoff_form.cleaned_data["ingredient"]
+            quantity = writeoff_form.cleaned_data["quantity"]
+            reason = writeoff_form.cleaned_data["reason"]
+            note = writeoff_form.cleaned_data["note"]
+            try:
+                movements = write_off_ingredient(
+                    ingredient,
+                    quantity,
+                    reason,
+                    actor=request.user,
+                    note=note,
+                )
+            except ValidationError as exc:
+                for error in exc.messages:
+                    writeoff_form.add_error(None, error)
+            else:
+                messages.success(
+                    request,
+                    (
+                        f"Списано {sum((movement.quantity for movement in movements), Decimal('0.00'))} "
+                        f"{ingredient.get_unit_display()} ингредиента '{ingredient.name}'."
+                    ),
+                )
+                return redirect("backoffice_inventory")
+
+    return render(
+        request,
+        "core/backoffice_inventory.html",
+        {
+            "project_name": settings.PROJECT_NAME,
+            "backoffice_nav": _backoffice_navigation(request.user, "inventory"),
+            "receipt_form": receipt_form,
+            "writeoff_form": writeoff_form,
+            **_staff_ui_context(request),
+            **_build_backoffice_inventory_live_context(menu_items=menu_items),
+        },
+    )
+
+
+@role_required(*INVENTORY_ROLES)
+def backoffice_inventory_live(request):
+    if request.method != "GET":
+        return JsonResponse({"ok": False, "error": "method_not_allowed"}, status=405)
+
+    _categories, menu_items = _public_menu()
+    return JsonResponse(
+        {
+            "ok": True,
+            "fragments": _render_backoffice_inventory_live_payload(request, menu_items=menu_items),
+            "updated_at": timezone.localtime().isoformat(),
+        }
+    )
