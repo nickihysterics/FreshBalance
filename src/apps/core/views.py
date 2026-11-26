@@ -1034,3 +1034,637 @@ def _build_procurement_supplier_snapshots(ingredients):
         key=lambda row: (-row["recommended_quantity"], row["ingredient"].name)
     )
     return snapshots, unassigned_low_stock_ingredients
+
+
+def _resolve_report_period(request):
+    form = ReportFilterForm(request.GET or None)
+    default_date_from = form.fields["date_from"].initial
+    default_date_to = form.fields["date_to"].initial
+
+    if form.is_bound and form.is_valid():
+        return (
+            form,
+            form.cleaned_data["date_from"],
+            form.cleaned_data["date_to"],
+            form.cleaned_data.get("source", ""),
+            form.cleaned_data.get("payment_method", ""),
+            form.cleaned_data.get("payment_scope", ""),
+        )
+
+    return form, default_date_from, default_date_to, "", "", ""
+
+
+def _build_report_filter_summary(source, payment_method, payment_scope):
+    summary = []
+    if source:
+        summary.append({"label": "Источник", "value": CustomerOrder.Source(source).label})
+    if payment_method:
+        summary.append({"label": "Оплата", "value": CustomerOrder.PaymentMethod(payment_method).label})
+    if payment_scope == "paid":
+        summary.append({"label": "Контур", "value": "Только оплаты"})
+    elif payment_scope == "refunded":
+        summary.append({"label": "Контур", "value": "Только возвраты"})
+    return summary
+
+
+def _build_report_presets(date_from, date_to, *, source, payment_method, payment_scope):
+    preset_definitions = [
+        {
+            "key": "all",
+            "label": "Весь контур",
+            "description": "Все заказы, оплаты и возвраты за выбранный период.",
+            "source": "",
+            "payment_method": "",
+            "payment_scope": "",
+        },
+        {
+            "key": "backoffice_cash",
+            "label": "Касса backoffice",
+            "description": "Наличные заказы внутреннего контура и их влияние на кассу.",
+            "source": CustomerOrder.Source.BACKOFFICE,
+            "payment_method": CustomerOrder.PaymentMethod.CASH,
+            "payment_scope": "",
+        },
+        {
+            "key": "online_storefront",
+            "label": "Онлайн-витрина",
+            "description": "Публичные онлайн-заказы без смешения с внутренней стойкой.",
+            "source": CustomerOrder.Source.WEBSITE,
+            "payment_method": CustomerOrder.PaymentMethod.ONLINE,
+            "payment_scope": "",
+        },
+        {
+            "key": "refunds",
+            "label": "Все возвраты",
+            "description": "Возвраты по всем каналам и способам оплаты.",
+            "source": "",
+            "payment_method": "",
+            "payment_scope": "refunded",
+        },
+    ]
+
+    presets = []
+    for preset in preset_definitions:
+        preset_params = {
+            "date_from": date_from.isoformat(),
+            "date_to": date_to.isoformat(),
+            "source": preset["source"],
+            "payment_method": preset["payment_method"],
+            "payment_scope": preset["payment_scope"],
+        }
+        presets.append(
+            {
+                **preset,
+                "params": preset_params,
+                "is_active": (
+                    preset["source"] == source
+                    and preset["payment_method"] == payment_method
+                    and preset["payment_scope"] == payment_scope
+                ),
+            }
+        )
+    return presets
+
+
+def _available_shift_close_stocktakes(shift_session, closed_at):
+    queryset = StocktakeSession.objects.filter(
+        is_shift_close=True,
+        shift_closure__isnull=True,
+    ).order_by("-applied_at", "-id")
+    if shift_session and closed_at:
+        queryset = queryset.filter(
+            applied_at__gte=shift_session.started_at,
+            applied_at__lte=closed_at,
+        )
+    return queryset
+
+
+def _build_shift_open_summary(active_shifts):
+    active_shifts = list(active_shifts)
+    if not active_shifts:
+        return {
+            "active_count": 0,
+            "team_members_count": 0,
+            "opening_cash_total": Decimal("0.00"),
+            "cash_operations_total": Decimal("0.00"),
+            "started_at": None,
+        }
+
+    unique_staff_ids = set()
+    opening_cash_total = Decimal("0.00")
+    cash_operations_total = Decimal("0.00")
+    started_at = min(shift.started_at for shift in active_shifts)
+    for shift in active_shifts:
+        opening_cash_total += shift.opening_cash_amount
+        unique_staff_ids.update(shift.assigned_staff.values_list("id", flat=True))
+        cash_operations_total += sum(
+            (
+                operation.amount * _cash_operation_sign(operation.operation_type)
+                for operation in shift.cash_operations.all()
+            ),
+            Decimal("0.00"),
+        )
+
+    return {
+        "active_count": len(active_shifts),
+        "team_members_count": len(unique_staff_ids),
+        "opening_cash_total": opening_cash_total.quantize(Decimal("0.01")),
+        "cash_operations_total": cash_operations_total.quantize(Decimal("0.01")),
+        "started_at": started_at,
+    }
+
+
+def _build_shift_close_snapshot(shift_session, closed_at, stocktake_session=None, actual_cash_amount=None):
+    started_at = shift_session.started_at
+    orders = list(
+        CustomerOrder.objects.filter(created_at__gte=started_at, created_at__lte=closed_at)
+        .select_related("created_by__employee_profile", "kitchen_actor__employee_profile")
+        .order_by("created_at", "id")
+    )
+    order_ids = [order.pk for order in orders]
+    paid_orders = CustomerOrder.objects.filter(
+        payment_status=CustomerOrder.PaymentStatus.PAID,
+        paid_at__gte=started_at,
+        paid_at__lte=closed_at,
+    )
+    refunded_orders = CustomerOrder.objects.filter(
+        payment_status=CustomerOrder.PaymentStatus.REFUNDED,
+        refunded_at__gte=started_at,
+        refunded_at__lte=closed_at,
+    )
+    pending_orders_count = sum(
+        1
+        for order in orders
+        if order.payment_status == CustomerOrder.PaymentStatus.PENDING
+        and order.status != CustomerOrder.Status.CANCELLED
+    )
+    refunded_orders_count = refunded_orders.count()
+    revenue_total = paid_orders.aggregate(total=Sum("total_amount"))["total"] or Decimal("0.00")
+    paid_orders_count = paid_orders.count()
+    average_check = (
+        (revenue_total / paid_orders_count).quantize(Decimal("0.01"))
+        if paid_orders_count
+        else Decimal("0.00")
+    )
+    writeoff_movements = StockMovement.objects.filter(
+        created_at__gte=started_at,
+        created_at__lte=closed_at,
+        movement_type__in=[
+            StockMovement.MovementType.SPOILAGE,
+            StockMovement.MovementType.EXPIRY,
+            StockMovement.MovementType.ADJUSTMENT,
+            StockMovement.MovementType.STOCKTAKE_SHORTAGE,
+        ],
+    )
+    top_menu_items = list(
+        CustomerOrderItem.objects.filter(order_id__in=order_ids)
+        .values("menu_item_name")
+        .annotate(
+            total_quantity=Sum("quantity"),
+            total_revenue=Sum("line_total"),
+        )
+        .order_by("-total_quantity", "-total_revenue", "menu_item_name")[:5]
+    )
+    for item in top_menu_items:
+        item["total_revenue"] = _format_decimal_for_json(item["total_revenue"] or Decimal("0.00"))
+    source_summary = list(
+        CustomerOrder.objects.filter(pk__in=order_ids)
+        .values("source")
+        .annotate(
+            orders_count=Count("id"),
+            paid_count=Count("id", filter=Q(payment_status=CustomerOrder.PaymentStatus.PAID)),
+        )
+        .order_by("source")
+    )
+    for item in source_summary:
+        item["label"] = CustomerOrder.Source(item["source"]).label
+
+    payment_summary = list(
+        CustomerOrder.objects.filter(pk__in=order_ids)
+        .exclude(
+            status=CustomerOrder.Status.CANCELLED,
+            payment_status=CustomerOrder.PaymentStatus.PENDING,
+        )
+        .values("payment_status")
+        .annotate(
+            orders_count=Count("id"),
+            total_amount=Sum("total_amount"),
+        )
+        .order_by("payment_status")
+    )
+    for item in payment_summary:
+        item["label"] = CustomerOrder.PaymentStatus(item["payment_status"]).label
+        item["total_amount"] = _format_decimal_for_json(item["total_amount"] or Decimal("0.00"))
+
+    payment_flow_summary = _build_payment_flow_summary(list(paid_orders), list(refunded_orders))
+    cash_operations = list(
+        shift_session.cash_operations.filter(
+            created_at__gte=started_at,
+            created_at__lte=closed_at,
+        )
+    )
+    cash_operation_summary = _build_cash_operation_summary(cash_operations)
+
+    stocktake_discrepancy_lines_count = 0
+    if stocktake_session is not None:
+        stocktake_discrepancy_lines_count = sum(
+            1 for line in stocktake_session.lines.all() if line.difference_quantity != Decimal("0.00")
+        )
+
+    assigned_staff_summary = _build_assigned_staff_summary(shift_session.assigned_staff.all())
+    expected_cash_amount = (
+        shift_session.opening_cash_amount
+        + payment_flow_summary["cash_sales_total"]
+        - payment_flow_summary["cash_refunds_total"]
+        + cash_operation_summary["delta_total"]
+    ).quantize(Decimal("0.01"))
+    actual_cash_amount = (
+        Decimal(actual_cash_amount).quantize(Decimal("0.01"))
+        if actual_cash_amount is not None
+        else expected_cash_amount
+    )
+    cash_variance_amount = (actual_cash_amount - expected_cash_amount).quantize(Decimal("0.01"))
+
+    summary = {
+        "orders_count": len(orders),
+        "paid_orders_count": paid_orders_count,
+        "pending_payment_orders_count": pending_orders_count,
+        "refunded_orders_count": refunded_orders_count,
+        "completed_orders_count": sum(1 for order in orders if order.status == CustomerOrder.Status.COMPLETED),
+        "cancelled_orders_count": sum(1 for order in orders if order.status == CustomerOrder.Status.CANCELLED),
+        "revenue_total": revenue_total.quantize(Decimal("0.01")),
+        "average_check": average_check,
+        "writeoff_events_count": writeoff_movements.count(),
+        "stocktake_discrepancy_lines_count": stocktake_discrepancy_lines_count,
+        "opening_cash_amount": shift_session.opening_cash_amount.quantize(Decimal("0.01")),
+        "cash_sales_total": payment_flow_summary["cash_sales_total"],
+        "cashless_sales_total": payment_flow_summary["cashless_sales_total"],
+        "cash_refunds_total": payment_flow_summary["cash_refunds_total"],
+        "cash_operations_total": cash_operation_summary["delta_total"],
+        "cash_operations_incoming_total": cash_operation_summary["incoming_total"],
+        "cash_operations_outgoing_total": cash_operation_summary["outgoing_total"],
+        "expected_cash_amount": expected_cash_amount,
+        "actual_cash_amount": actual_cash_amount,
+        "cash_variance_amount": cash_variance_amount,
+    }
+
+    return {
+        "shift_session": shift_session,
+        "summary": summary,
+        "top_menu_items": top_menu_items,
+        "source_summary": source_summary,
+        "payment_summary": payment_summary,
+        "payment_method_summary": payment_flow_summary["payment_method_summary"],
+        "cash_operation_summary": cash_operation_summary["rows"],
+        "assigned_staff_summary": assigned_staff_summary,
+        "desk_staff_summary": _build_staff_order_summary(
+            orders,
+            user_attr="created_by",
+            amount_attr="revenue_total",
+        ),
+        "kitchen_staff_summary": _build_staff_order_summary(
+            [order for order in orders if order.kitchen_actor_id],
+            user_attr="kitchen_actor",
+            amount_attr="handled_total",
+        ),
+    }
+
+
+def _build_active_shift_analytics(active_shifts, *, as_of=None):
+    active_shifts = list(active_shifts)
+    resolved_as_of = timezone.localtime(as_of or timezone.now())
+    if not active_shifts:
+        return {
+            "shift_session": None,
+            "as_of": resolved_as_of,
+            "summary": None,
+            "payment_method_summary": [],
+            "cash_operation_summary": [],
+            "recent_cash_operations": [],
+            "has_multiple_active_shifts": False,
+            "other_active_shifts_count": 0,
+        }
+
+    primary_shift = min(active_shifts, key=lambda shift: (shift.started_at, shift.pk))
+    snapshot = _build_shift_close_snapshot(primary_shift, resolved_as_of)
+    return {
+        "shift_session": primary_shift,
+        "as_of": resolved_as_of,
+        "summary": snapshot["summary"],
+        "payment_method_summary": snapshot["payment_method_summary"],
+        "cash_operation_summary": snapshot["cash_operation_summary"],
+        "recent_cash_operations": _recent_cash_operations(limit=6, shift_session=primary_shift),
+        "has_multiple_active_shifts": len(active_shifts) > 1,
+        "other_active_shifts_count": max(len(active_shifts) - 1, 0),
+    }
+
+
+def _empty_payment_period_row():
+    return {
+        "paid_orders_count": 0,
+        "refunded_orders_count": 0,
+        "revenue_total": Decimal("0.00"),
+        "refunds_total": Decimal("0.00"),
+        "cash_sales_total": Decimal("0.00"),
+        "cashless_sales_total": Decimal("0.00"),
+        "cash_refunds_total": Decimal("0.00"),
+        "net_cash_total": Decimal("0.00"),
+    }
+
+
+def _build_payment_period_rows(date_from, date_to, paid_orders, refunded_orders, *, period):
+    rows_by_key = {}
+
+    def bucket_for(key):
+        return rows_by_key.setdefault(key, _empty_payment_period_row())
+
+    for order in paid_orders:
+        paid_day = timezone.localtime(order.paid_at).date()
+        if period == "week":
+            key = paid_day - timedelta(days=paid_day.weekday())
+        else:
+            key = paid_day
+        bucket = bucket_for(key)
+        bucket["paid_orders_count"] += 1
+        bucket["revenue_total"] += order.total_amount
+        if order.payment_method == CustomerOrder.PaymentMethod.CASH:
+            bucket["cash_sales_total"] += order.total_amount
+        else:
+            bucket["cashless_sales_total"] += order.total_amount
+
+    for order in refunded_orders:
+        refunded_day = timezone.localtime(order.refunded_at).date()
+        if period == "week":
+            key = refunded_day - timedelta(days=refunded_day.weekday())
+        else:
+            key = refunded_day
+        bucket = bucket_for(key)
+        bucket["refunded_orders_count"] += 1
+        bucket["refunds_total"] += order.total_amount
+        if order.payment_method == CustomerOrder.PaymentMethod.CASH:
+            bucket["cash_refunds_total"] += order.total_amount
+
+    rows = []
+    for key in sorted(rows_by_key.keys()):
+        row = rows_by_key[key]
+        row["revenue_total"] = row["revenue_total"].quantize(Decimal("0.01"))
+        row["refunds_total"] = row["refunds_total"].quantize(Decimal("0.01"))
+        row["cash_sales_total"] = row["cash_sales_total"].quantize(Decimal("0.01"))
+        row["cashless_sales_total"] = row["cashless_sales_total"].quantize(Decimal("0.01"))
+        row["cash_refunds_total"] = row["cash_refunds_total"].quantize(Decimal("0.01"))
+        row["net_cash_total"] = (row["cash_sales_total"] - row["cash_refunds_total"]).quantize(
+            Decimal("0.01")
+        )
+        if period == "week":
+            row["week_start"] = max(key, date_from)
+            row["week_end"] = min(key + timedelta(days=6), date_to)
+        else:
+            row["day"] = key
+        rows.append(row)
+    return rows
+
+
+@transaction.atomic
+def _open_shift_session(*, started_at, opening_cash_amount, assigned_staff, comment, actor):
+    if _active_shift_sessions().exists():
+        raise ValidationError("Сначала закройте текущую открытую смену.")
+
+    assigned_staff = list(assigned_staff)
+    if actor.is_authenticated and all(user.pk != actor.pk for user in assigned_staff):
+        assigned_staff.append(actor)
+
+    shift_session = ShiftSession.objects.create(
+        opened_by=actor if actor.is_authenticated else None,
+        opened_by_name=_staff_display_name(actor if actor.is_authenticated else None),
+        opened_by_role=get_role_label(actor),
+        started_at=started_at,
+        opening_cash_amount=Decimal(opening_cash_amount).quantize(Decimal("0.01")),
+        comment=comment,
+        assigned_staff_summary=_build_assigned_staff_summary(assigned_staff),
+    )
+    shift_session.assigned_staff.set(assigned_staff)
+    log_action(
+        ActionLog.ActionType.SHIFT_OPENED,
+        (
+            f"Открыта смена {shift_session.number} с остатком кассы "
+            f"{shift_session.opening_cash_amount} ₽."
+        ),
+        actor=actor,
+        target=shift_session,
+        metadata={
+            "shift_session_id": shift_session.pk,
+            "assigned_staff_count": len(assigned_staff),
+            "opening_cash_amount": str(shift_session.opening_cash_amount),
+        },
+    )
+    return shift_session
+
+
+@transaction.atomic
+def _create_shift_cash_operation(*, shift_session, operation_type, amount, note, actor):
+    operation = ShiftCashOperation.objects.create(
+        shift_session=shift_session,
+        operation_type=operation_type,
+        amount=Decimal(amount).quantize(Decimal("0.01")),
+        note=note,
+        created_by=actor if actor.is_authenticated else None,
+    )
+    signed_amount = (operation.amount * _cash_operation_sign(operation.operation_type)).quantize(Decimal("0.01"))
+    log_action(
+        ActionLog.ActionType.CASH_OPERATION_CREATED,
+        (
+            f"По смене {shift_session.number} проведена операция "
+            f"'{operation.get_operation_type_display()}' на сумму {operation.amount} ₽."
+        ),
+        actor=actor,
+        target=operation,
+        metadata={
+            "shift_session_id": shift_session.pk,
+            "cash_operation_id": operation.pk,
+            "operation_type": operation.operation_type,
+            "amount": str(operation.amount),
+            "signed_amount": str(signed_amount),
+        },
+    )
+    return operation
+
+
+@transaction.atomic
+def _create_shift_closure(*, shift_session, closed_at, stocktake_session, actual_cash_amount, comment, actor):
+    snapshot = _build_shift_close_snapshot(
+        shift_session,
+        closed_at,
+        stocktake_session=stocktake_session,
+        actual_cash_amount=actual_cash_amount,
+    )
+    top_menu_item = snapshot["top_menu_items"][0] if snapshot["top_menu_items"] else None
+    closure = ShiftClosure.objects.create(
+        shift_session=shift_session,
+        opened_by=shift_session.opened_by,
+        closed_by=actor if actor.is_authenticated else None,
+        opened_by_name=shift_session.opened_by_name,
+        opened_by_role=shift_session.opened_by_role,
+        closed_by_name=_staff_display_name(actor if actor.is_authenticated else None),
+        closed_by_role=get_role_label(actor),
+        started_at=shift_session.started_at,
+        closed_at=closed_at,
+        stocktake_session=stocktake_session,
+        comment=comment,
+        opening_cash_amount=snapshot["summary"]["opening_cash_amount"],
+        cash_sales_total=snapshot["summary"]["cash_sales_total"],
+        cashless_sales_total=snapshot["summary"]["cashless_sales_total"],
+        cash_refunds_total=snapshot["summary"]["cash_refunds_total"],
+        cash_operations_total=snapshot["summary"]["cash_operations_total"],
+        expected_cash_amount=snapshot["summary"]["expected_cash_amount"],
+        actual_cash_amount=snapshot["summary"]["actual_cash_amount"],
+        cash_variance_amount=snapshot["summary"]["cash_variance_amount"],
+        orders_count=snapshot["summary"]["orders_count"],
+        paid_orders_count=snapshot["summary"]["paid_orders_count"],
+        pending_payment_orders_count=snapshot["summary"]["pending_payment_orders_count"],
+        refunded_orders_count=snapshot["summary"]["refunded_orders_count"],
+        completed_orders_count=snapshot["summary"]["completed_orders_count"],
+        cancelled_orders_count=snapshot["summary"]["cancelled_orders_count"],
+        revenue_total=snapshot["summary"]["revenue_total"],
+        average_check=snapshot["summary"]["average_check"],
+        writeoff_events_count=snapshot["summary"]["writeoff_events_count"],
+        stocktake_discrepancy_lines_count=snapshot["summary"]["stocktake_discrepancy_lines_count"],
+        top_menu_item_name=top_menu_item["menu_item_name"] if top_menu_item else "",
+        top_menu_item_quantity=top_menu_item["total_quantity"] if top_menu_item else 0,
+        source_summary=snapshot["source_summary"],
+        payment_summary=snapshot["payment_summary"],
+        payment_method_summary=snapshot["payment_method_summary"],
+        cash_operation_summary=snapshot["cash_operation_summary"],
+        assigned_staff_summary=snapshot["assigned_staff_summary"],
+        desk_staff_summary=snapshot["desk_staff_summary"],
+        kitchen_staff_summary=snapshot["kitchen_staff_summary"],
+    )
+    shift_session.status = ShiftSession.Status.CLOSED
+    shift_session.closed_at = closed_at
+    shift_session.save(update_fields=["status", "closed_at"])
+    log_action(
+        ActionLog.ActionType.SHIFT_CLOSED,
+        (
+            f"Закрыта смена {closure.number} за период "
+            f"{timezone.localtime(shift_session.started_at).strftime('%d.%m.%Y %H:%M')} - "
+            f"{timezone.localtime(closed_at).strftime('%d.%m.%Y %H:%M')}."
+        ),
+        actor=actor,
+        target=closure,
+        metadata={
+            "shift_closure_id": closure.pk,
+            "shift_session_id": shift_session.pk,
+            "stocktake_session_id": stocktake_session.pk if stocktake_session else None,
+            "opened_by_id": shift_session.opened_by.pk if shift_session.opened_by else None,
+            "closed_by_id": actor.pk if actor.is_authenticated else None,
+            "orders_count": closure.orders_count,
+            "revenue_total": str(closure.revenue_total),
+            "cash_variance_amount": str(closure.cash_variance_amount),
+        },
+    )
+    return closure
+
+
+def _build_stocktake_reports(date_from, date_to):
+    sessions = list(
+        StocktakeSession.objects.select_related("created_by")
+        .prefetch_related("lines__ingredient")
+        .filter(applied_at__date__range=(date_from, date_to))
+        .order_by("-applied_at", "-id")
+    )
+
+    sessions_count = len(sessions)
+    shift_close_sessions_count = sum(1 for session in sessions if session.is_shift_close)
+    discrepancy_lines = []
+    reasons_map = {}
+    ingredients_map = {}
+    shortage_lines_count = 0
+    surplus_lines_count = 0
+    discrepancy_rows = []
+
+    for session in sessions:
+        for line in session.lines.all():
+            difference_quantity = line.difference_quantity
+            if difference_quantity == Decimal("0.00"):
+                continue
+
+            discrepancy_lines.append(line)
+            discrepancy_rows.append(
+                {
+                    "session_number": session.number,
+                    "applied_at": session.applied_at,
+                    "created_by": session.created_by.get_username() if session.created_by else "",
+                    "is_shift_close": session.is_shift_close,
+                    "ingredient_name": line.ingredient.name,
+                    "expected_quantity": line.expected_quantity,
+                    "actual_quantity": line.actual_quantity,
+                    "difference_quantity": difference_quantity,
+                    "unit_label": line.ingredient.get_unit_display(),
+                    "reason_label": line.get_discrepancy_reason_display(),
+                    "note": line.note,
+                }
+            )
+            reason_key = (line.discrepancy_reason, line.ingredient.unit)
+            reason_bucket = reasons_map.setdefault(
+                reason_key,
+                {
+                    "label": line.get_discrepancy_reason_display(),
+                    "unit_label": line.ingredient.get_unit_display(),
+                    "lines_count": 0,
+                    "shortage_total": Decimal("0.00"),
+                    "surplus_total": Decimal("0.00"),
+                },
+            )
+            ingredient_key = (line.ingredient.name, line.ingredient.unit)
+            ingredient_bucket = ingredients_map.setdefault(
+                ingredient_key,
+                {
+                    "ingredient_name": line.ingredient.name,
+                    "unit_label": line.ingredient.get_unit_display(),
+                    "shortage_total": Decimal("0.00"),
+                    "surplus_total": Decimal("0.00"),
+                    "lines_count": 0,
+                },
+            )
+
+            reason_bucket["lines_count"] += 1
+            ingredient_bucket["lines_count"] += 1
+            if difference_quantity < Decimal("0.00"):
+                shortage_amount = abs(difference_quantity)
+                shortage_lines_count += 1
+                reason_bucket["shortage_total"] += shortage_amount
+                ingredient_bucket["shortage_total"] += shortage_amount
+            else:
+                surplus_lines_count += 1
+                reason_bucket["surplus_total"] += difference_quantity
+                ingredient_bucket["surplus_total"] += difference_quantity
+
+    reasons_summary = sorted(
+        reasons_map.values(),
+        key=lambda item: (
+            -(item["shortage_total"] + item["surplus_total"]),
+            -item["lines_count"],
+            item["label"],
+        ),
+    )
+    top_discrepancy_ingredients = sorted(
+        ingredients_map.values(),
+        key=lambda item: (
+            -(item["shortage_total"] + item["surplus_total"]),
+            -item["lines_count"],
+            item["ingredient_name"],
+        ),
+    )[:8]
+
+    return {
+        "summary": {
+            "sessions_count": sessions_count,
+            "shift_close_sessions_count": shift_close_sessions_count,
+            "discrepancy_lines_count": len(discrepancy_lines),
+            "shortage_lines_count": shortage_lines_count,
+            "surplus_lines_count": surplus_lines_count,
+        },
+        "reasons_summary": reasons_summary,
+        "top_discrepancy_ingredients": top_discrepancy_ingredients,
+        "sessions": sessions,
+        "discrepancy_rows": discrepancy_rows,
+    }
