@@ -2670,3 +2670,421 @@ class BackofficeFlowTests(TestCase):
                 target_id=purchase_order.pk,
             ).exists()
         )
+
+    def test_stocktake_reconciles_shortage_and_surplus(self):
+        self.client.force_login(self.manager)
+
+        response = self.client.post(
+            reverse("backoffice_stocktake"),
+            {
+                "is_shift_close": "on",
+                "comment": "Вечерний пересчет",
+                f"actual_{self.banana.pk}": "880.00",
+                f"reason_{self.banana.pk}": "production_gap",
+                f"note_{self.banana.pk}": "Часть расхода не была проведена в смене",
+                f"actual_{self.yogurt.pk}": "1050.00",
+                f"reason_{self.yogurt.pk}": "unrecorded_receipt",
+                f"note_{self.yogurt.pk}": "Партия пришла до фиксации в системе",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        session = StocktakeSession.objects.get()
+        self.assertTrue(session.is_shift_close)
+        self.assertEqual(session.lines.count(), 2)
+        self.assertEqual(Ingredient.objects.get(pk=self.banana.pk).available_quantity, Decimal("880.00"))
+        self.assertEqual(Ingredient.objects.get(pk=self.yogurt.pk).available_quantity, Decimal("1050.00"))
+        banana_line = session.lines.get(ingredient=self.banana)
+        yogurt_line = session.lines.get(ingredient=self.yogurt)
+        self.assertEqual(banana_line.discrepancy_reason, "production_gap")
+        self.assertEqual(yogurt_line.discrepancy_reason, "unrecorded_receipt")
+        self.assertTrue(
+            StockMovement.objects.filter(
+                ingredient=self.banana,
+                movement_type=StockMovement.MovementType.STOCKTAKE_SHORTAGE,
+            ).exists()
+        )
+        self.assertTrue(
+            StockMovement.objects.filter(
+                ingredient=self.yogurt,
+                movement_type=StockMovement.MovementType.STOCKTAKE_SURPLUS,
+            ).exists()
+        )
+        self.assertTrue(
+            ActionLog.objects.filter(
+                action_type=ActionLog.ActionType.STOCKTAKE_COMPLETED,
+                target_id=session.pk,
+            ).exists()
+        )
+
+    def test_stocktake_requires_reason_for_discrepancy(self):
+        self.client.force_login(self.manager)
+
+        response = self.client.post(
+            reverse("backoffice_stocktake"),
+            {
+                "comment": "Пересчет без причины",
+                f"actual_{self.banana.pk}": "900.00",
+                f"actual_{self.yogurt.pk}": "1000.00",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Укажите причину расхождения.")
+        self.assertFalse(StocktakeSession.objects.exists())
+
+    def test_stocktake_report_shows_reason_summary(self):
+        self.client.force_login(self.manager)
+        self.client.post(
+            reverse("backoffice_stocktake"),
+            {
+                "comment": "Сводка по причинам",
+                f"actual_{self.banana.pk}": "950.00",
+                f"reason_{self.banana.pk}": "count_error",
+                f"note_{self.banana.pk}": "Повторный пересчет выявил ошибку",
+                f"actual_{self.yogurt.pk}": "1000.00",
+            },
+        )
+
+        response = self.client.get(reverse("backoffice_stocktake"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Причины расхождений")
+        self.assertContains(response, "Ошибка пересчета")
+        self.assertContains(response, "Проблемные ингредиенты")
+
+    def test_stocktake_page_exports_csv_for_selected_period(self):
+        self.client.force_login(self.manager)
+        self.client.post(
+            reverse("backoffice_stocktake"),
+            {
+                "comment": "Экспорт расхождений",
+                f"actual_{self.banana.pk}": "940.00",
+                f"reason_{self.banana.pk}": "count_error",
+                f"note_{self.banana.pk}": "Ошиблись в ручном пересчете",
+                f"actual_{self.yogurt.pk}": "1000.00",
+            },
+        )
+        session = StocktakeSession.objects.get()
+
+        response = self.client.get(
+            reverse("backoffice_stocktake"),
+            {
+                "date_from": timezone.localdate().isoformat(),
+                "date_to": timezone.localdate().isoformat(),
+                "export": "csv",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "text/csv; charset=utf-8")
+        content = response.content.decode("utf-8-sig")
+        self.assertIn("Сводка", content)
+        self.assertIn("Причины", content)
+        self.assertIn("Ошибка пересчета", content)
+        self.assertIn(session.number, content)
+
+    def test_backoffice_stocktake_live_endpoint_returns_fragments(self):
+        session = StocktakeSession.objects.create(
+            created_by=self.manager,
+            is_shift_close=True,
+            comment="Live пересчет",
+        )
+        StocktakeLine.objects.create(
+            session=session,
+            ingredient=self.banana,
+            expected_quantity=Decimal("1000.00"),
+            actual_quantity=Decimal("920.00"),
+            discrepancy_reason=StocktakeLine.DiscrepancyReason.COUNT_ERROR,
+            note="Ошиблись при ручном пересчете",
+        )
+
+        self.client.force_login(self.manager)
+        response = self.client.get(
+            reverse("backoffice_stocktake_live"),
+            {
+                "session": session.number,
+                "date_from": timezone.localdate().isoformat(),
+                "date_to": timezone.localdate().isoformat(),
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertTrue(payload["ok"])
+        self.assertIn("metrics", payload["fragments"])
+        self.assertIn("success_session", payload["fragments"])
+        self.assertIn("side_panels", payload["fragments"])
+        self.assertIn("report_body", payload["fragments"])
+        self.assertIn("Инвентаризации", payload["fragments"]["metrics"])
+        self.assertIn(session.number, payload["fragments"]["success_session"])
+        self.assertIn("Последние пересчеты", payload["fragments"]["side_panels"])
+        self.assertIn("Причины расхождений", payload["fragments"]["report_body"])
+        self.assertIn("Ошибка пересчета", payload["fragments"]["report_body"])
+
+    def test_shift_open_creates_active_session(self):
+        self.client.force_login(self.manager)
+
+        response = self.client.post(
+            reverse("backoffice_shift_open"),
+            {
+                "shift_action": "open_shift",
+                "started_at": (timezone.localtime() - timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M"),
+                "opening_cash_amount": "1500.00",
+                "assigned_staff": [self.barista.pk],
+                "comment": "Утренняя смена",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        shift_session = ShiftSession.objects.get()
+        self.assertEqual(shift_session.status, ShiftSession.Status.OPEN)
+        self.assertEqual(shift_session.opened_by, self.manager)
+        self.assertEqual(shift_session.opening_cash_amount, Decimal("1500.00"))
+        self.assertTrue(shift_session.assigned_staff.filter(pk=self.manager.pk).exists())
+        self.assertTrue(shift_session.assigned_staff.filter(pk=self.barista.pk).exists())
+        self.assertTrue(
+            ActionLog.objects.filter(
+                action_type=ActionLog.ActionType.SHIFT_OPENED,
+                target_id=shift_session.pk,
+            ).exists()
+        )
+
+    def test_shift_open_page_exports_xlsx_snapshot(self):
+        shift_session = ShiftSession.objects.create(
+            opened_by=self.manager,
+            opened_by_name=self.manager.username,
+            opened_by_role="Менеджер",
+            started_at=timezone.now() - timedelta(hours=2),
+            opening_cash_amount=Decimal("1500.00"),
+            assigned_staff_summary=[],
+        )
+        shift_session.assigned_staff.set([self.manager, self.barista])
+        ShiftCashOperation.objects.create(
+            shift_session=shift_session,
+            operation_type=ShiftCashOperation.OperationType.CASH_IN,
+            amount=Decimal("200.00"),
+            note="Размен",
+            created_by=self.manager,
+        )
+
+        self.client.force_login(self.manager)
+        response = self.client.get(
+            reverse("backoffice_shift_open"),
+            {"export": "xlsx"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response["Content-Type"],
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+        workbook = load_workbook(io.BytesIO(response.content))
+        self.assertEqual(workbook.sheetnames[0], "Сводка")
+        summary_sheet = workbook["Сводка"]
+        self.assertEqual(summary_sheet["A4"].value, "Активных смен")
+        self.assertEqual(summary_sheet["B4"].value, 1)
+        active_sheet = workbook["Активные смены"]
+        self.assertEqual(active_sheet["A4"].value, shift_session.number)
+
+    def test_shift_cash_operation_updates_shift_cash_flow(self):
+        shift_session = ShiftSession.objects.create(
+            opened_by=self.manager,
+            opened_by_name=self.manager.username,
+            opened_by_role="Менеджер",
+            started_at=timezone.now() - timedelta(hours=2),
+            opening_cash_amount=Decimal("1000.00"),
+            assigned_staff_summary=[],
+        )
+        shift_session.assigned_staff.set([self.manager])
+
+        self.client.force_login(self.manager)
+        response = self.client.post(
+            reverse("backoffice_shift_open"),
+            {
+                "shift_action": "cash_operation",
+                "shift_session": shift_session.pk,
+                "operation_type": ShiftCashOperation.OperationType.CASH_OUT,
+                "amount": "150.00",
+                "note": "Инкассация",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        operation = ShiftCashOperation.objects.get()
+        self.assertEqual(operation.shift_session, shift_session)
+        self.assertEqual(operation.operation_type, ShiftCashOperation.OperationType.CASH_OUT)
+        self.assertTrue(
+            ActionLog.objects.filter(
+                action_type=ActionLog.ActionType.CASH_OPERATION_CREATED,
+                target_id=operation.pk,
+            ).exists()
+        )
+
+    def test_shift_close_creates_snapshot_from_orders_and_stocktake(self):
+        shift_session = ShiftSession.objects.create(
+            opened_by=self.director,
+            opened_by_name=self.director.username,
+            opened_by_role="Директор",
+            started_at=timezone.now() - timedelta(hours=4),
+            opening_cash_amount=Decimal("1200.00"),
+            assigned_staff_summary=[],
+        )
+        shift_session.assigned_staff.set([self.manager, self.barista])
+        shift_session.assigned_staff_summary = [
+            {
+                "user_id": self.manager.pk,
+                "username": self.manager.username,
+                "name": self.manager.username,
+                "role_label": "Менеджер",
+            },
+            {
+                "user_id": self.barista.pk,
+                "username": self.barista.username,
+                "name": self.barista.username,
+                "role_label": "Бариста",
+            },
+        ]
+        shift_session.save(update_fields=["assigned_staff_summary"])
+
+        order = create_backoffice_order(
+            {
+                "customer_name": "Гость смены",
+                "phone": "",
+                "comment": "",
+                "mark_as_paid": True,
+                "payment_method": CustomerOrder.PaymentMethod.CARD,
+            },
+            [(self.item, 1)],
+            actor=self.manager,
+        )
+        create_backoffice_order(
+            {
+                "customer_name": "Гость наличные",
+                "phone": "",
+                "comment": "",
+                "mark_as_paid": True,
+                "payment_method": CustomerOrder.PaymentMethod.CASH,
+            },
+            [(self.item, 1)],
+            actor=self.manager,
+        )
+        ShiftCashOperation.objects.create(
+            shift_session=shift_session,
+            operation_type=ShiftCashOperation.OperationType.CASH_OUT,
+            amount=Decimal("50.00"),
+            note="Инкассация",
+            created_by=self.manager,
+        )
+        self.client.force_login(self.barista)
+        self.client.post(
+            reverse("backoffice_order_status", args=[order.pk]),
+            {"status": CustomerOrder.Status.PREPARING},
+        )
+
+        self.client.force_login(self.manager)
+        self.client.post(
+            reverse("backoffice_stocktake"),
+            {
+                "is_shift_close": "on",
+                "comment": "Финальный пересчет смены",
+                f"actual_{self.banana.pk}": "880.00",
+                f"reason_{self.banana.pk}": "production_gap",
+                f"note_{self.banana.pk}": "Расход кухни не был отражен",
+                f"actual_{self.yogurt.pk}": "850.00",
+                f"reason_{self.yogurt.pk}": "production_gap",
+                f"note_{self.yogurt.pk}": "Расход кухни не был отражен",
+            },
+        )
+        stocktake = StocktakeSession.objects.get()
+        started_at = (timezone.localtime() - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M")
+        closed_at = (timezone.localtime() + timedelta(minutes=1)).strftime("%Y-%m-%dT%H:%M")
+
+        response = self.client.post(
+            reverse("backoffice_shift_close"),
+            {
+                "shift_session": shift_session.pk,
+                "started_at": started_at,
+                "closed_at": closed_at,
+                "actual_cash_amount": "1460.00",
+                "stocktake_session": stocktake.pk,
+                "comment": "Смена закрыта после инвентаризации",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        closure = ShiftClosure.objects.get()
+        shift_session.refresh_from_db()
+        self.assertEqual(closure.shift_session, shift_session)
+        self.assertEqual(closure.opened_by, self.director)
+        self.assertEqual(closure.stocktake_session, stocktake)
+        self.assertEqual(shift_session.status, ShiftSession.Status.CLOSED)
+        self.assertEqual(closure.orders_count, 2)
+        self.assertEqual(closure.paid_orders_count, 2)
+        self.assertEqual(closure.pending_payment_orders_count, 0)
+        self.assertEqual(closure.revenue_total, Decimal("620.00"))
+        self.assertEqual(closure.opening_cash_amount, Decimal("1200.00"))
+        self.assertEqual(closure.cash_sales_total, Decimal("310.00"))
+        self.assertEqual(closure.cashless_sales_total, Decimal("310.00"))
+        self.assertEqual(closure.cash_operations_total, Decimal("-50.00"))
+        self.assertEqual(closure.expected_cash_amount, Decimal("1460.00"))
+        self.assertEqual(closure.actual_cash_amount, Decimal("1460.00"))
+        self.assertEqual(closure.cash_variance_amount, Decimal("0.00"))
+        self.assertEqual(closure.top_menu_item_name, "Protein Smoothie")
+        self.assertEqual(closure.assigned_staff_summary[0]["role_label"], "Бариста")
+        self.assertEqual(closure.desk_staff_summary[0]["username"], self.manager.username)
+        self.assertEqual(closure.kitchen_staff_summary[0]["username"], self.barista.username)
+        self.assertEqual(closure.payment_method_summary[0]["label"], CustomerOrder.PaymentMethod.CASH.label)
+        self.assertEqual(closure.cash_operation_summary[0]["label"], ShiftCashOperation.OperationType.CASH_OUT.label)
+        self.assertTrue(
+            ActionLog.objects.filter(
+                action_type=ActionLog.ActionType.SHIFT_CLOSED,
+                target_id=closure.pk,
+            ).exists()
+        )
+
+        print_response = self.client.get(reverse("backoffice_shift_close_print", args=[closure.pk]))
+        self.assertEqual(print_response.status_code, 200)
+        self.assertContains(print_response, closure.number)
+        self.assertContains(print_response, self.barista.username)
+
+    def test_shift_close_page_exports_xlsx_with_preview(self):
+        shift_session = ShiftSession.objects.create(
+            opened_by=self.manager,
+            opened_by_name=self.manager.username,
+            opened_by_role="Менеджер",
+            started_at=timezone.now() - timedelta(hours=3),
+            opening_cash_amount=Decimal("1100.00"),
+            assigned_staff_summary=[],
+        )
+        shift_session.assigned_staff.set([self.manager, self.barista])
+        ShiftCashOperation.objects.create(
+            shift_session=shift_session,
+            operation_type=ShiftCashOperation.OperationType.CASH_OUT,
+            amount=Decimal("50.00"),
+            note="Инкассация",
+            created_by=self.manager,
+        )
+
+        self.client.force_login(self.manager)
+        response = self.client.get(
+            reverse("backoffice_shift_close"),
+            {
+                "shift_session": shift_session.pk,
+                "closed_at": (timezone.localtime() + timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%M"),
+                "actual_cash_amount": "1050.00",
+                "export": "xlsx",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response["Content-Type"],
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+        workbook = load_workbook(io.BytesIO(response.content))
+        self.assertIn("Preview", workbook.sheetnames)
+        self.assertIn("Закрытия", workbook.sheetnames)
+        preview_sheet = workbook["Preview"]
+        self.assertEqual(preview_sheet["A4"].value, "Смена")
+        self.assertEqual(preview_sheet["B4"].value, shift_session.number)
