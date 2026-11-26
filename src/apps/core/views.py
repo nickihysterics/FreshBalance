@@ -4508,3 +4508,270 @@ def public_order_receipt(request):
 
 def public_order_receipt_short(request, order_number):
     return _render_public_order_receipt_page(request, order_number)
+
+
+@login_required
+def backoffice(request):
+    if not user_has_backoffice_access(request.user):
+        return render(
+            request,
+            "403.html",
+            {
+                "project_name": settings.PROJECT_NAME,
+                "reason": "У этой учетной записи нет назначенной рабочей роли.",
+            },
+            status=403,
+        )
+
+    if not user_has_any_role(request.user, OVERVIEW_ROLES):
+        return redirect(get_default_backoffice_url(request.user))
+
+    categories, menu_items = _public_menu()
+    return render(
+        request,
+        "core/backoffice.html",
+        {
+            "project_name": settings.PROJECT_NAME,
+            "roles": _roles_overview(),
+            "modules": _module_overview(),
+            "backoffice_nav": _backoffice_navigation(request.user, "overview"),
+            "has_reports_access": user_has_any_role(request.user, REPORTING_ROLES),
+            "recent_purchase_orders": _recent_purchase_orders(limit=5),
+            "recent_stocktakes": _recent_stocktakes(limit=4),
+            "recent_shift_sessions": _recent_shift_sessions(limit=4),
+            "recent_shift_closures": _recent_shift_closures(limit=4),
+            **_staff_ui_context(request),
+            **_build_backoffice_overview_live_context(request, menu_items=menu_items),
+        },
+    )
+
+
+@role_required(*OVERVIEW_ROLES)
+def backoffice_live(request):
+    if request.method != "GET":
+        return JsonResponse({"ok": False, "error": "method_not_allowed"}, status=405)
+
+    _categories, menu_items = _public_menu()
+    return JsonResponse(
+        {
+            "ok": True,
+            "fragments": _render_backoffice_overview_live_payload(request, menu_items=menu_items),
+            "updated_at": timezone.localtime().isoformat(),
+        }
+    )
+
+
+@role_required(*BACKOFFICE_ALERT_ROLES)
+def backoffice_notifications_live(request):
+    if request.method != "GET":
+        return JsonResponse({"ok": False, "error": "method_not_allowed"}, status=405)
+
+    return JsonResponse(
+        {
+            "ok": True,
+            "fragment": _render_backoffice_alerts_payload(request),
+            "updated_at": timezone.localtime().isoformat(),
+        }
+    )
+
+
+@role_required(*BACKOFFICE_ALERT_ROLES)
+def backoffice_notifications(request):
+    filter_form, filters = _resolve_backoffice_notifications_filters(request)
+    context = _build_backoffice_notifications_center_view_context(
+        request,
+        filter_form=filter_form,
+        filters=filters,
+    )
+    export_format = request.GET.get("export")
+    if export_format in {"csv", "xlsx"} and filter_form.is_valid():
+        sections = _build_backoffice_notifications_export_sections(context)
+        filename = _build_snapshot_export_filename("notifications", export_format)
+        if export_format == "csv":
+            return _render_tabular_csv(filename, sections)
+        return _render_tabular_xlsx(filename, sections)
+
+    return render(
+        request,
+        "core/backoffice_notifications.html",
+        {
+            "project_name": settings.PROJECT_NAME,
+            "backoffice_nav": _backoffice_navigation(request.user, "notifications"),
+            **_staff_ui_context(request),
+            **context,
+        },
+    )
+
+
+@role_required(*BACKOFFICE_ALERT_ROLES)
+def backoffice_notifications_center_live(request):
+    if request.method != "GET":
+        return JsonResponse({"ok": False, "error": "method_not_allowed"}, status=405)
+
+    return JsonResponse(
+        {
+            "ok": True,
+            "fragments": _render_backoffice_notifications_center_payload(request),
+            "updated_at": timezone.localtime().isoformat(),
+        }
+    )
+
+
+@role_required(*BACKOFFICE_ALERT_ROLES)
+def backoffice_notification_preset_save(request):
+    if request.method != "POST":
+        return JsonResponse({"ok": False, "error": "method_not_allowed"}, status=405)
+
+    preset_form = NotificationPresetForm(request.POST)
+    filter_form, filters = _resolve_notification_filters(request.POST)
+    redirect_url = _build_backoffice_notifications_url(filters)
+    if not any(filters.values()):
+        messages.error(request, "Нельзя сохранить пустой пресет без выбранных фильтров.")
+        return redirect(redirect_url)
+    if not preset_form.is_valid():
+        messages.error(request, "Не удалось сохранить пресет: укажи корректное название.")
+        return redirect(redirect_url)
+
+    preset_name = preset_form.cleaned_data["name"].strip()
+    preset, created = BackofficeNotificationPreset.objects.update_or_create(
+        user=request.user,
+        name=preset_name,
+        defaults=filters,
+    )
+    if created:
+        messages.success(request, f"Пресет '{preset.name}' сохранен.")
+    else:
+        messages.success(request, f"Пресет '{preset.name}' обновлен под текущую выборку.")
+    return redirect(redirect_url)
+
+
+@role_required(*BACKOFFICE_ALERT_ROLES)
+def backoffice_notification_preset_delete(request, preset_id):
+    if request.method != "POST":
+        return JsonResponse({"ok": False, "error": "method_not_allowed"}, status=405)
+
+    _filter_form, filters = _resolve_notification_filters(request.POST)
+    redirect_url = _build_backoffice_notifications_url(filters)
+    preset = get_object_or_404(
+        BackofficeNotificationPreset,
+        pk=preset_id,
+        user=request.user,
+    )
+    preset_name = preset.name
+    preset.delete()
+    messages.success(request, f"Пресет '{preset_name}' удален.")
+    return redirect(redirect_url)
+
+
+@role_required(*BACKOFFICE_ALERT_ROLES)
+def backoffice_notifications_acknowledge_filtered(request):
+    if request.method != "POST":
+        return JsonResponse({"ok": False, "error": "method_not_allowed"}, status=405)
+
+    _filter_form, filters = _resolve_notification_filters(request.POST)
+    redirect_url = _build_backoffice_notifications_url(filters)
+    current_alerts = build_backoffice_notifications_center_context(
+        request.user,
+        **filters,
+    )["current_alerts"]
+    if not current_alerts:
+        messages.success(request, "По текущему фильтру нет активных сигналов для скрытия.")
+        return redirect(redirect_url)
+
+    BackofficeAlertAcknowledgement.objects.bulk_create(
+        [
+            BackofficeAlertAcknowledgement(
+                user=request.user,
+                alert_key=alert["key"],
+                fingerprint=alert["fingerprint"],
+            )
+            for alert in current_alerts
+        ],
+        ignore_conflicts=True,
+    )
+    messages.success(
+        request,
+        f"Скрыто сигналов по текущей выборке: {len(current_alerts)}.",
+    )
+    return redirect(redirect_url)
+
+
+@role_required(*BACKOFFICE_ALERT_ROLES)
+def backoffice_notification_acknowledge(request):
+    if request.method != "POST":
+        return JsonResponse({"ok": False, "error": "method_not_allowed"}, status=405)
+
+    alert_key = request.POST.get("alert_key", "").strip()
+    fingerprint = request.POST.get("fingerprint", "").strip()
+    current_alerts = build_backoffice_alerts_context(
+        request.user,
+        include_acknowledged=True,
+    )["backoffice_alerts"]
+    if not any(
+        alert["key"] == alert_key and alert["fingerprint"] == fingerprint for alert in current_alerts
+    ):
+        return JsonResponse({"ok": False, "error": "alert_not_found"}, status=404)
+
+    BackofficeAlertAcknowledgement.objects.get_or_create(
+        user=request.user,
+        alert_key=alert_key,
+        fingerprint=fingerprint,
+    )
+    return JsonResponse(
+        {
+            "ok": True,
+            "fragment": _render_backoffice_alerts_payload(request),
+            "updated_at": timezone.localtime().isoformat(),
+        }
+    )
+
+
+@role_required(*REPORTING_ROLES)
+def backoffice_reports(request):
+    _categories, menu_items = _public_menu()
+    reports_context = _build_backoffice_reports_live_context(request, menu_items=menu_items)
+    export_format = request.GET.get("export")
+    if export_format in {"csv", "xlsx"}:
+        sections = _build_report_export_sections(
+            reports_context["date_from"],
+            reports_context["date_to"],
+            reports_context,
+            reports_context["report_filter_summary"],
+        )
+        filename = _build_report_export_filename(
+            reports_context["date_from"],
+            reports_context["date_to"],
+            source=reports_context["selected_source"],
+            payment_method=reports_context["selected_payment_method"],
+            payment_scope=reports_context["selected_payment_scope"],
+            extension=export_format,
+        )
+        if export_format == "csv":
+            return _render_report_csv(filename, sections)
+        return _render_report_xlsx(filename, sections)
+
+    return render(
+        request,
+        "core/backoffice_reports.html",
+        {
+            "project_name": settings.PROJECT_NAME,
+            "backoffice_nav": _backoffice_navigation(request.user, "reports"),
+            **_staff_ui_context(request),
+            **reports_context,
+        },
+    )
+
+
+@role_required(*REPORTING_ROLES)
+def backoffice_reports_live(request):
+    if request.method != "GET":
+        return JsonResponse({"ok": False, "error": "method_not_allowed"}, status=405)
+
+    _categories, menu_items = _public_menu()
+    return JsonResponse(
+        {
+            "ok": True,
+            "fragments": _render_backoffice_reports_live_payload(request, menu_items=menu_items),
+            "updated_at": timezone.localtime().isoformat(),
+        }
+    )
