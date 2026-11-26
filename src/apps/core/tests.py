@@ -935,3 +935,455 @@ class BackofficeFlowTests(TestCase):
                 target_id=payment.pk,
             ).exists()
         )
+
+    def test_backoffice_failed_order_payment_keeps_order_pending(self):
+        order = create_backoffice_order(
+            {
+                "customer_name": "Стол 10",
+                "phone": "",
+                "comment": "",
+                "mark_as_paid": False,
+                "payment_method": "",
+            },
+            [(self.item, 1)],
+            actor=self.manager,
+        )
+
+        self.client.force_login(self.barista)
+        response = self.client.post(
+            reverse("backoffice_order_payment", args=[order.pk]),
+            {
+                "next": reverse("backoffice_kitchen"),
+                "payment_method": CustomerOrder.PaymentMethod.SBP,
+                "outcome": OrderPayment.Status.DECLINED,
+                "external_reference": "sbp-qr-77",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        order.refresh_from_db()
+        payment = OrderPayment.objects.get(order=order)
+        self.assertEqual(order.payment_status, CustomerOrder.PaymentStatus.PENDING)
+        self.assertEqual(order.payment_method, "")
+        self.assertEqual(payment.operation_type, OrderPayment.OperationType.CHARGE)
+        self.assertEqual(payment.status, OrderPayment.Status.DECLINED)
+        self.assertTrue(
+            ActionLog.objects.filter(
+                action_type=ActionLog.ActionType.ORDER_PAYMENT_FAILED,
+                target_id=payment.pk,
+            ).exists()
+        )
+
+    def test_backoffice_partial_payment_keeps_order_pending_and_shows_remaining_amount(self):
+        order = create_backoffice_order(
+            {
+                "customer_name": "Стол 10А",
+                "phone": "",
+                "comment": "",
+                "mark_as_paid": False,
+                "payment_method": "",
+            },
+            [(self.item, 2)],
+            actor=self.manager,
+        )
+
+        self.client.force_login(self.manager)
+        response = self.client.post(
+            reverse("backoffice_order_payment", args=[order.pk]),
+            {
+                "next": reverse("backoffice_order_create"),
+                "payment_method": CustomerOrder.PaymentMethod.CARD,
+                "amount": "200.00",
+                "outcome": OrderPayment.Status.CAPTURED,
+                "external_reference": "split-200",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        order.refresh_from_db()
+        payment = OrderPayment.objects.get(order=order, operation_type=OrderPayment.OperationType.CHARGE)
+        self.assertEqual(order.payment_status, CustomerOrder.PaymentStatus.PENDING)
+        self.assertEqual(order.payment_method, CustomerOrder.PaymentMethod.CARD)
+        self.assertIsNone(order.paid_at)
+        self.assertEqual(payment.amount, Decimal("200.00"))
+
+        page = self.client.get(reverse("backoffice_order_create"), {"order": order.order_number})
+        self.assertContains(page, "Внесено 200.00 ₽, осталось 420.00 ₽")
+        self.assertContains(page, "200.00 ₽")
+
+    def test_backoffice_split_payment_with_multiple_methods_marks_order_paid(self):
+        order = create_backoffice_order(
+            {
+                "customer_name": "Стол 10Б",
+                "phone": "",
+                "comment": "",
+                "mark_as_paid": False,
+                "payment_method": "",
+            },
+            [(self.item, 2)],
+            actor=self.manager,
+        )
+
+        self.client.force_login(self.manager)
+        self.client.post(
+            reverse("backoffice_order_payment", args=[order.pk]),
+            {
+                "next": reverse("backoffice_order_create"),
+                "payment_method": CustomerOrder.PaymentMethod.CASH,
+                "amount": "200.00",
+                "outcome": OrderPayment.Status.CAPTURED,
+                "external_reference": "cash-split-200",
+            },
+        )
+        response = self.client.post(
+            reverse("backoffice_order_payment", args=[order.pk]),
+            {
+                "next": reverse("backoffice_order_create"),
+                "payment_method": CustomerOrder.PaymentMethod.CARD,
+                "amount": "420.00",
+                "outcome": OrderPayment.Status.CAPTURED,
+                "external_reference": "card-split-420",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        order.refresh_from_db()
+        self.assertEqual(order.payment_status, CustomerOrder.PaymentStatus.PAID)
+        self.assertEqual(order.status, CustomerOrder.Status.PAID)
+        self.assertEqual(order.payment_method, CustomerOrder.PaymentMethod.MIXED)
+        self.assertEqual(
+            OrderPayment.objects.filter(
+                order=order,
+                operation_type=OrderPayment.OperationType.CHARGE,
+                status=OrderPayment.Status.CAPTURED,
+            ).count(),
+            2,
+        )
+
+        page = self.client.get(reverse("backoffice_order_create"), {"order": order.order_number})
+        self.assertContains(page, "Смешанная")
+        self.assertContains(page, "несколькими платежами")
+
+    def test_backoffice_cancel_pending_order_restores_stock(self):
+        order = create_backoffice_order(
+            {
+                "customer_name": "Стол 11",
+                "phone": "",
+                "comment": "Отмена до оплаты",
+                "mark_as_paid": False,
+                "payment_method": "",
+            },
+            [(self.item, 1)],
+            actor=self.manager,
+        )
+
+        self.assertEqual(Ingredient.objects.get(pk=self.banana.pk).available_quantity, Decimal("880.00"))
+        self.assertEqual(Ingredient.objects.get(pk=self.yogurt.pk).available_quantity, Decimal("850.00"))
+
+        self.client.force_login(self.manager)
+        response = self.client.post(
+            reverse("backoffice_order_cancel", args=[order.pk]),
+            {
+                "next": reverse("backoffice_order_create"),
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        order.refresh_from_db()
+        order_item = order.items.get()
+        self.assertEqual(order.status, CustomerOrder.Status.CANCELLED)
+        self.assertEqual(order.payment_status, CustomerOrder.PaymentStatus.PENDING)
+        self.assertEqual(order.total_amount, Decimal("0.00"))
+        self.assertEqual(order_item.cancelled_quantity, 1)
+        self.assertEqual(order_item.active_quantity, 0)
+        self.assertEqual(Ingredient.objects.get(pk=self.banana.pk).available_quantity, Decimal("1000.00"))
+        self.assertEqual(Ingredient.objects.get(pk=self.yogurt.pk).available_quantity, Decimal("1000.00"))
+        self.assertEqual(
+            order.stock_movements.filter(movement_type=StockMovement.MovementType.ORDER_RETURN).count(),
+            2,
+        )
+        self.assertFalse(
+            OrderPayment.objects.filter(
+                order=order,
+                operation_type=OrderPayment.OperationType.REFUND,
+            ).exists()
+        )
+        self.assertTrue(
+            ActionLog.objects.filter(
+                action_type=ActionLog.ActionType.ORDER_CANCELLED,
+                target_id=order.pk,
+            ).exists()
+        )
+
+    def test_backoffice_cancel_paid_order_auto_refunds_and_restores_stock(self):
+        order = create_backoffice_order(
+            {
+                "customer_name": "Стол 13",
+                "phone": "",
+                "comment": "Отмена после оплаты",
+                "mark_as_paid": True,
+                "payment_method": CustomerOrder.PaymentMethod.CARD,
+            },
+            [(self.item, 1)],
+            actor=self.manager,
+        )
+
+        self.assertEqual(Ingredient.objects.get(pk=self.banana.pk).available_quantity, Decimal("880.00"))
+        self.client.force_login(self.manager)
+        response = self.client.post(
+            reverse("backoffice_order_cancel", args=[order.pk]),
+            {
+                "next": reverse("backoffice_order_create"),
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        order.refresh_from_db()
+        order_item = order.items.get()
+        self.assertEqual(order.status, CustomerOrder.Status.CANCELLED)
+        self.assertEqual(order.payment_status, CustomerOrder.PaymentStatus.REFUNDED)
+        self.assertEqual(order.total_amount, Decimal("0.00"))
+        self.assertEqual(order_item.cancelled_quantity, 1)
+        self.assertEqual(order_item.active_quantity, 0)
+        self.assertEqual(Ingredient.objects.get(pk=self.banana.pk).available_quantity, Decimal("1000.00"))
+        self.assertEqual(
+            order.stock_movements.filter(movement_type=StockMovement.MovementType.ORDER_RETURN).count(),
+            2,
+        )
+        refund = OrderPayment.objects.get(
+            order=order,
+            operation_type=OrderPayment.OperationType.REFUND,
+        )
+        self.assertEqual(refund.status, OrderPayment.Status.CAPTURED)
+        self.assertTrue(
+            ActionLog.objects.filter(
+                action_type=ActionLog.ActionType.ORDER_CANCELLED,
+                target_id=order.pk,
+            ).exists()
+        )
+
+    def test_backoffice_paid_order_refund_creates_refund_operation(self):
+        order = create_backoffice_order(
+            {
+                "customer_name": "Стол 12",
+                "phone": "",
+                "comment": "",
+                "mark_as_paid": True,
+                "payment_method": CustomerOrder.PaymentMethod.CASH,
+            },
+            [(self.item, 1)],
+            actor=self.manager,
+        )
+
+        self.client.force_login(self.manager)
+        response = self.client.post(
+            reverse("backoffice_order_refund", args=[order.pk]),
+            {
+                "next": reverse("backoffice_order_create"),
+                "external_reference": "refund-slip-12",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        order.refresh_from_db()
+        refund = OrderPayment.objects.get(
+            order=order,
+            operation_type=OrderPayment.OperationType.REFUND,
+        )
+        self.assertEqual(order.payment_status, CustomerOrder.PaymentStatus.REFUNDED)
+        self.assertEqual(order.status, CustomerOrder.Status.CANCELLED)
+        self.assertEqual(order.total_amount, Decimal("0.00"))
+        self.assertEqual(order.items.get().refunded_quantity, 1)
+        self.assertEqual(refund.status, OrderPayment.Status.CAPTURED)
+        self.assertEqual(refund.payment_method, CustomerOrder.PaymentMethod.CASH)
+        self.assertEqual(refund.external_reference, "refund-slip-12")
+        self.assertTrue(
+            ActionLog.objects.filter(
+                action_type=ActionLog.ActionType.ORDER_REFUND_CAPTURED,
+                target_id=refund.pk,
+            ).exists()
+        )
+
+    def test_backoffice_partial_cancel_pending_order_item_restores_only_selected_quantity(self):
+        order = create_backoffice_order(
+            {
+                "customer_name": "Стол 21",
+                "phone": "",
+                "comment": "Убрали одну порцию",
+                "mark_as_paid": False,
+                "payment_method": "",
+            },
+            [(self.item, 2)],
+            actor=self.manager,
+        )
+        order_item = order.items.get()
+
+        self.client.force_login(self.manager)
+        response = self.client.post(
+            reverse("backoffice_order_item_cancel", args=[order_item.pk]),
+            {
+                "next": reverse("backoffice_order_create"),
+                "quantity": "1",
+                "note": "Гость передумал по одной позиции",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        order.refresh_from_db()
+        order_item.refresh_from_db()
+        self.assertEqual(order.status, CustomerOrder.Status.NEW)
+        self.assertEqual(order.payment_status, CustomerOrder.PaymentStatus.PENDING)
+        self.assertEqual(order.total_amount, Decimal("310.00"))
+        self.assertEqual(order_item.quantity, 2)
+        self.assertEqual(order_item.cancelled_quantity, 1)
+        self.assertEqual(order_item.active_quantity, 1)
+        self.assertEqual(order_item.line_total, Decimal("310.00"))
+        self.assertEqual(Ingredient.objects.get(pk=self.banana.pk).available_quantity, Decimal("880.00"))
+        self.assertEqual(Ingredient.objects.get(pk=self.yogurt.pk).available_quantity, Decimal("850.00"))
+        self.assertEqual(
+            order.stock_movements.filter(
+                movement_type=StockMovement.MovementType.ORDER_RETURN,
+                order_item=order_item,
+            ).count(),
+            2,
+        )
+        self.assertFalse(
+            OrderPayment.objects.filter(
+                order=order,
+                operation_type=OrderPayment.OperationType.REFUND,
+            ).exists()
+        )
+
+    def test_backoffice_partial_cancel_paid_order_item_creates_partial_refund(self):
+        order = create_backoffice_order(
+            {
+                "customer_name": "Стол 22",
+                "phone": "",
+                "comment": "Убрали одну порцию после оплаты",
+                "mark_as_paid": True,
+                "payment_method": CustomerOrder.PaymentMethod.CARD,
+            },
+            [(self.item, 2)],
+            actor=self.manager,
+        )
+        order_item = order.items.get()
+
+        self.client.force_login(self.manager)
+        response = self.client.post(
+            reverse("backoffice_order_item_cancel", args=[order_item.pk]),
+            {
+                "next": reverse("backoffice_order_create"),
+                "quantity": "1",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        order.refresh_from_db()
+        order_item.refresh_from_db()
+        refund = OrderPayment.objects.get(
+            order=order,
+            operation_type=OrderPayment.OperationType.REFUND,
+        )
+        self.assertEqual(order.status, CustomerOrder.Status.PAID)
+        self.assertEqual(order.payment_status, CustomerOrder.PaymentStatus.PAID)
+        self.assertEqual(order.total_amount, Decimal("310.00"))
+        self.assertEqual(order_item.cancelled_quantity, 1)
+        self.assertEqual(order_item.active_quantity, 1)
+        self.assertEqual(refund.amount, Decimal("310.00"))
+        self.assertEqual(Ingredient.objects.get(pk=self.banana.pk).available_quantity, Decimal("880.00"))
+        self.assertTrue(
+            ActionLog.objects.filter(
+                action_type=ActionLog.ActionType.ORDER_ITEM_CANCELLED,
+                target_id=order.pk,
+            ).exists()
+        )
+
+    def test_backoffice_partial_cancel_after_partial_payment_refunds_only_overpayment(self):
+        order = create_backoffice_order(
+            {
+                "customer_name": "Стол 22А",
+                "phone": "",
+                "comment": "Сначала внесли часть суммы",
+                "mark_as_paid": False,
+                "payment_method": "",
+            },
+            [(self.item, 2)],
+            actor=self.manager,
+        )
+        order_item = order.items.get()
+
+        self.client.force_login(self.manager)
+        self.client.post(
+            reverse("backoffice_order_payment", args=[order.pk]),
+            {
+                "next": reverse("backoffice_order_create"),
+                "payment_method": CustomerOrder.PaymentMethod.CASH,
+                "amount": "400.00",
+                "outcome": OrderPayment.Status.CAPTURED,
+            },
+        )
+        response = self.client.post(
+            reverse("backoffice_order_item_cancel", args=[order_item.pk]),
+            {
+                "next": reverse("backoffice_order_create"),
+                "quantity": "1",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        order.refresh_from_db()
+        order_item.refresh_from_db()
+        refund = OrderPayment.objects.get(
+            order=order,
+            operation_type=OrderPayment.OperationType.REFUND,
+        )
+        self.assertEqual(order.status, CustomerOrder.Status.PAID)
+        self.assertEqual(order.payment_status, CustomerOrder.PaymentStatus.PAID)
+        self.assertEqual(order.payment_method, CustomerOrder.PaymentMethod.CASH)
+        self.assertEqual(order.total_amount, Decimal("310.00"))
+        self.assertEqual(order_item.cancelled_quantity, 1)
+        self.assertEqual(order_item.active_quantity, 1)
+        self.assertEqual(refund.amount, Decimal("90.00"))
+        self.assertEqual(Ingredient.objects.get(pk=self.banana.pk).available_quantity, Decimal("880.00"))
+        self.assertEqual(Ingredient.objects.get(pk=self.yogurt.pk).available_quantity, Decimal("850.00"))
+
+    def test_backoffice_cancel_partially_paid_order_refunds_only_collected_amount(self):
+        order = create_backoffice_order(
+            {
+                "customer_name": "Стол 22Б",
+                "phone": "",
+                "comment": "Полная отмена после частичной оплаты",
+                "mark_as_paid": False,
+                "payment_method": "",
+            },
+            [(self.item, 2)],
+            actor=self.manager,
+        )
+
+        self.client.force_login(self.manager)
+        self.client.post(
+            reverse("backoffice_order_payment", args=[order.pk]),
+            {
+                "next": reverse("backoffice_order_create"),
+                "payment_method": CustomerOrder.PaymentMethod.SBP,
+                "amount": "200.00",
+                "outcome": OrderPayment.Status.CAPTURED,
+            },
+        )
+        response = self.client.post(
+            reverse("backoffice_order_cancel", args=[order.pk]),
+            {
+                "next": reverse("backoffice_order_create"),
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        order.refresh_from_db()
+        refund = OrderPayment.objects.get(
+            order=order,
+            operation_type=OrderPayment.OperationType.REFUND,
+        )
+        self.assertEqual(order.status, CustomerOrder.Status.CANCELLED)
+        self.assertEqual(order.payment_status, CustomerOrder.PaymentStatus.REFUNDED)
+        self.assertEqual(order.total_amount, Decimal("0.00"))
+        self.assertEqual(refund.amount, Decimal("200.00"))
