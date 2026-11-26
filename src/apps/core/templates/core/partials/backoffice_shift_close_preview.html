@@ -1,0 +1,142 @@
+{% if preview_snapshot %}
+  <section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
+    <h2 class="text-2xl font-semibold text-ink-900">Preview закрытия</h2>
+    <p class="mt-3 text-sm text-stone-700">
+      {{ selected_shift.number }} • {{ preview_started_at|date:"d.m.Y H:i" }} - {{ preview_closed_at|date:"d.m.Y H:i" }}
+    </p>
+
+    <div class="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+      <article class="rounded-3xl border border-stone-200/70 bg-stone-50/80 p-4">
+        <p class="text-xs uppercase tracking-[0.12em] text-stone-500">Средний чек</p>
+        <p class="mt-2 text-2xl font-semibold text-ink-900">{{ preview_snapshot.summary.average_check }}</p>
+      </article>
+      <article class="rounded-3xl border border-stone-200/70 bg-stone-50/80 p-4">
+        <p class="text-xs uppercase tracking-[0.12em] text-stone-500">Выдано</p>
+        <p class="mt-2 text-2xl font-semibold text-ink-900">{{ preview_snapshot.summary.completed_orders_count }}</p>
+      </article>
+      <article class="rounded-3xl border border-stone-200/70 bg-stone-50/80 p-4">
+        <p class="text-xs uppercase tracking-[0.12em] text-stone-500">Отменено</p>
+        <p class="mt-2 text-2xl font-semibold text-ink-900">{{ preview_snapshot.summary.cancelled_orders_count }}</p>
+      </article>
+      <article class="rounded-3xl border border-stone-200/70 bg-stone-50/80 p-4">
+        <p class="text-xs uppercase tracking-[0.12em] text-stone-500">Расхождения склада</p>
+        <p class="mt-2 text-2xl font-semibold text-ink-900">{{ preview_snapshot.summary.stocktake_discrepancy_lines_count }}</p>
+      </article>
+    </div>
+
+    <section class="mt-6 grid gap-6 lg:grid-cols-2">
+      <div>
+        <h3 class="text-lg font-semibold text-ink-900">Способы оплаты</h3>
+        <div class="mt-4 space-y-3">
+          {% for item in preview_snapshot.payment_method_summary %}
+            <article class="rounded-3xl border border-stone-200/70 bg-stone-50/80 p-4">
+              <div class="flex items-center justify-between gap-3">
+                <h4 class="text-base font-semibold text-ink-900">{{ item.label }}</h4>
+                <span class="rounded-full bg-white px-3 py-1 text-xs font-semibold uppercase tracking-[0.12em] text-stone-500">
+                  {{ item.net_total }} ₽
+                </span>
+              </div>
+              <p class="mt-2 text-sm text-stone-700">
+                Оплачено {{ item.paid_orders_count }} • {{ item.paid_total }} ₽
+                {% if item.refunded_orders_count %}<br>Возвраты {{ item.refunded_orders_count }} • {{ item.refunded_total }} ₽{% endif %}
+              </p>
+            </article>
+          {% empty %}
+            <p class="rounded-3xl border border-dashed border-stone-300 px-4 py-5 text-sm text-stone-600">
+              Оплаты по способам пока отсутствуют.
+            </p>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div>
+        <h3 class="text-lg font-semibold text-ink-900">Кассовые операции</h3>
+        <div class="mt-4 space-y-3">
+          {% for item in preview_snapshot.cash_operation_summary %}
+            <article class="rounded-3xl border border-stone-200/70 bg-stone-50/80 p-4">
+              <div class="flex items-center justify-between gap-3">
+                <h4 class="text-base font-semibold text-ink-900">{{ item.label }}</h4>
+                <span class="rounded-full bg-white px-3 py-1 text-xs font-semibold uppercase tracking-[0.12em] text-stone-500">
+                  {{ item.delta_total }} ₽
+                </span>
+              </div>
+              <p class="mt-2 text-sm text-stone-700">
+                Операций {{ item.operations_count }} • вход {{ item.incoming_total }} ₽ • выход {{ item.outgoing_total }} ₽
+              </p>
+            </article>
+          {% empty %}
+            <p class="rounded-3xl border border-dashed border-stone-300 px-4 py-5 text-sm text-stone-600">
+              По смене кассовых операций пока не было.
+            </p>
+          {% endfor %}
+        </div>
+      </div>
+    </section>
+
+    <section class="mt-6">
+      <h3 class="text-lg font-semibold text-ink-900">Состав смены</h3>
+      <div class="mt-4 grid gap-3 md:grid-cols-2">
+        {% for item in preview_snapshot.assigned_staff_summary %}
+          <article class="rounded-3xl border border-stone-200/70 bg-stone-50/80 p-4">
+            <h4 class="text-base font-semibold text-ink-900">{{ item.name }}</h4>
+            <p class="mt-2 text-sm text-stone-700">
+              {% if item.role_label %}{{ item.role_label }}{% else %}Сотрудник{% endif %}
+            </p>
+          </article>
+        {% empty %}
+          <p class="rounded-3xl border border-dashed border-stone-300 px-4 py-5 text-sm text-stone-600">
+            Состав смены не назначен.
+          </p>
+        {% endfor %}
+      </div>
+    </section>
+
+    <section class="mt-6 grid gap-6 lg:grid-cols-2">
+      <div>
+        <h3 class="text-lg font-semibold text-ink-900">Заказы по стойке</h3>
+        <div class="mt-4 space-y-3">
+          {% for item in preview_snapshot.desk_staff_summary %}
+            <article class="rounded-3xl border border-stone-200/70 bg-stone-50/80 p-4">
+              <div class="flex items-center justify-between gap-3">
+                <h4 class="text-base font-semibold text-ink-900">{{ item.name }}</h4>
+                <span class="rounded-full bg-white px-3 py-1 text-xs font-semibold uppercase tracking-[0.12em] text-stone-500">
+                  {{ item.orders_count }} заказов
+                </span>
+              </div>
+              <p class="mt-2 text-sm text-stone-700">
+                {% if item.role_label %}{{ item.role_label }} • {% endif %}Оплачено {{ item.paid_orders_count }} • На сумму {{ item.revenue_total }} ₽
+              </p>
+            </article>
+          {% empty %}
+            <p class="rounded-3xl border border-dashed border-stone-300 px-4 py-5 text-sm text-stone-600">
+              Заказов через стойку за смену нет.
+            </p>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div>
+        <h3 class="text-lg font-semibold text-ink-900">Заказы по кухне</h3>
+        <div class="mt-4 space-y-3">
+          {% for item in preview_snapshot.kitchen_staff_summary %}
+            <article class="rounded-3xl border border-stone-200/70 bg-stone-50/80 p-4">
+              <div class="flex items-center justify-between gap-3">
+                <h4 class="text-base font-semibold text-ink-900">{{ item.name }}</h4>
+                <span class="rounded-full bg-white px-3 py-1 text-xs font-semibold uppercase tracking-[0.12em] text-stone-500">
+                  {{ item.orders_count }} заказов
+                </span>
+              </div>
+              <p class="mt-2 text-sm text-stone-700">
+                {% if item.role_label %}{{ item.role_label }} • {% endif %}Оплачено {{ item.paid_orders_count }} • На сумму {{ item.handled_total }} ₽
+              </p>
+            </article>
+          {% empty %}
+            <p class="rounded-3xl border border-dashed border-stone-300 px-4 py-5 text-sm text-stone-600">
+              Кухонных действий по заказам за смену нет.
+            </p>
+          {% endfor %}
+        </div>
+      </div>
+    </section>
+  </section>
+{% endif %}

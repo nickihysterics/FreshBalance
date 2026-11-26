@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>{{ project_name }} | {{ closure.number }}</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #172033;
+      --muted: #667085;
+      --line: #d8dee8;
+      --panel: #f7f8fa;
+      --accent: #1f8f57;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: "Segoe UI", sans-serif;
+      color: var(--ink);
+      background: white;
+    }
+
+    .page {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 32px 28px 48px;
+    }
+
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 24px;
+      border-bottom: 2px solid var(--line);
+      padding-bottom: 20px;
+    }
+
+    .brand {
+      font-size: 13px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--accent);
+      font-weight: 700;
+    }
+
+    h1, h2, h3, p {
+      margin: 0;
+    }
+
+    h1 {
+      margin-top: 10px;
+      font-size: 30px;
+    }
+
+    .meta {
+      margin-top: 10px;
+      color: var(--muted);
+      line-height: 1.55;
+      font-size: 14px;
+    }
+
+    .print-actions {
+      display: flex;
+      gap: 12px;
+    }
+
+    .button {
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 10px 16px;
+      background: white;
+      color: var(--ink);
+      text-decoration: none;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      cursor: pointer;
+    }
+
+    .grid {
+      display: grid;
+      gap: 14px;
+    }
+
+    .summary-grid {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      margin-top: 22px;
+    }
+
+    .panel {
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      padding: 18px;
+      background: var(--panel);
+    }
+
+    .panel h2 {
+      font-size: 20px;
+      margin-bottom: 14px;
+    }
+
+    .metric-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.14em;
+      color: var(--muted);
+    }
+
+    .metric-value {
+      margin-top: 8px;
+      font-size: 28px;
+      font-weight: 700;
+    }
+
+    .two-col {
+      grid-template-columns: 1.1fr 0.9fr;
+      margin-top: 18px;
+    }
+
+    .subgrid {
+      display: grid;
+      gap: 12px;
+    }
+
+    .list {
+      display: grid;
+      gap: 10px;
+    }
+
+    .list-item {
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 12px 14px;
+      background: white;
+    }
+
+    .row {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      align-items: flex-start;
+    }
+
+    .row strong {
+      font-size: 15px;
+    }
+
+    .hint {
+      margin-top: 6px;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    .section {
+      margin-top: 18px;
+    }
+
+    .section-title {
+      margin-bottom: 12px;
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    @media print {
+      .print-actions {
+        display: none;
+      }
+
+      .page {
+        max-width: none;
+        padding: 20px 16px 28px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <section class="topbar">
+      <div>
+        <p class="brand">{{ project_name }}</p>
+        <h1>Итоги смены {{ closure.number }}</h1>
+        <div class="meta">
+          {% if closure.shift_session %}
+            <p>Смена: {{ closure.shift_session.number }}</p>
+          {% endif %}
+          <p>Период: {{ closure.started_at|date:"d.m.Y H:i" }} - {{ closure.closed_at|date:"d.m.Y H:i" }}</p>
+          <p>Открыл: {{ closure.opened_by_name|default:"Не указан" }}{% if closure.opened_by_role %} • {{ closure.opened_by_role }}{% endif %}</p>
+          <p>Закрыл: {{ closure.closed_by_name|default:"Не указан" }}{% if closure.closed_by_role %} • {{ closure.closed_by_role }}{% endif %}</p>
+          {% if closure.stocktake_session %}
+            <p>Итоговая инвентаризация: {{ closure.stocktake_session.number }}</p>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="print-actions">
+        <button class="button" type="button" onclick="window.print()">Печать</button>
+        <a class="button" href="{% url 'backoffice_shift_close' %}?closure={{ closure.number }}">К закрытию смены</a>
+      </div>
+    </section>
+
+    <section class="grid summary-grid">
+      <article class="panel">
+        <p class="metric-label">Заказы</p>
+        <p class="metric-value">{{ closure.orders_count }}</p>
+      </article>
+      <article class="panel">
+        <p class="metric-label">Выручка</p>
+        <p class="metric-value">{{ closure.revenue_total }} ₽</p>
+      </article>
+      <article class="panel">
+        <p class="metric-label">Оплачено</p>
+        <p class="metric-value">{{ closure.paid_orders_count }}</p>
+      </article>
+      <article class="panel">
+        <p class="metric-label">Не оплачено</p>
+        <p class="metric-value">{{ closure.pending_payment_orders_count }}</p>
+      </article>
+      <article class="panel">
+        <p class="metric-label">Старт кассы</p>
+        <p class="metric-value">{{ closure.opening_cash_amount }} ₽</p>
+      </article>
+      <article class="panel">
+        <p class="metric-label">Наличные продажи</p>
+        <p class="metric-value">{{ closure.cash_sales_total }} ₽</p>
+      </article>
+      <article class="panel">
+        <p class="metric-label">Безнал</p>
+        <p class="metric-value">{{ closure.cashless_sales_total }} ₽</p>
+      </article>
+      <article class="panel">
+        <p class="metric-label">Операции кассы</p>
+        <p class="metric-value">{{ closure.cash_operations_total }} ₽</p>
+      </article>
+      <article class="panel">
+        <p class="metric-label">Расчет кассы</p>
+        <p class="metric-value">{{ closure.expected_cash_amount }} ₽</p>
+      </article>
+      <article class="panel">
+        <p class="metric-label">Факт кассы</p>
+        <p class="metric-value">{{ closure.actual_cash_amount }} ₽</p>
+      </article>
+      <article class="panel">
+        <p class="metric-label">Расхождение кассы</p>
+        <p class="metric-value">{{ closure.cash_variance_amount }} ₽</p>
+      </article>
+      <article class="panel">
+        <p class="metric-label">Выдано</p>
+        <p class="metric-value">{{ closure.completed_orders_count }}</p>
+      </article>
+      <article class="panel">
+        <p class="metric-label">Возвраты</p>
+        <p class="metric-value">{{ closure.refunded_orders_count }}</p>
+      </article>
+      <article class="panel">
+        <p class="metric-label">Списания</p>
+        <p class="metric-value">{{ closure.writeoff_events_count }}</p>
+      </article>
+      <article class="panel">
+        <p class="metric-label">Расхождения</p>
+        <p class="metric-value">{{ closure.stocktake_discrepancy_lines_count }}</p>
+      </article>
+    </section>
+
+    <section class="grid two-col">
+      <div class="subgrid">
+        <article class="panel">
+          <h2>Кассовая дисциплина</h2>
+          <p class="hint">Средний чек: {{ closure.average_check }} ₽</p>
+          <div class="section">
+            <h3 class="section-title">Статусы оплаты</h3>
+            <div class="list">
+              {% for item in closure.payment_summary %}
+                <article class="list-item">
+                  <div class="row">
+                    <strong>{{ item.label }}</strong>
+                    <span>{{ item.orders_count }} заказов</span>
+                  </div>
+                  <p class="hint">Сумма {{ item.total_amount }} ₽</p>
+                </article>
+              {% empty %}
+                <article class="list-item">
+                  <p class="hint">Данных по оплатам нет.</p>
+                </article>
+              {% endfor %}
+            </div>
+          </div>
+
+          <div class="section">
+            <h3 class="section-title">Способы оплаты</h3>
+            <div class="list">
+              {% for item in closure.payment_method_summary %}
+                <article class="list-item">
+                  <div class="row">
+                    <strong>{{ item.label }}</strong>
+                    <span>{{ item.net_total }} ₽</span>
+                  </div>
+                  <p class="hint">
+                    Оплачено {{ item.paid_orders_count }} • {{ item.paid_total }} ₽
+                    {% if item.refunded_orders_count %}<br>Возвраты {{ item.refunded_orders_count }} • {{ item.refunded_total }} ₽{% endif %}
+                  </p>
+                </article>
+              {% empty %}
+                <article class="list-item">
+                  <p class="hint">Способы оплаты не зафиксированы.</p>
+                </article>
+              {% endfor %}
+            </div>
+          </div>
+
+          <div class="section">
+            <h3 class="section-title">Источники заказов</h3>
+            <div class="list">
+              {% for item in closure.source_summary %}
+                <article class="list-item">
+                  <div class="row">
+                    <strong>{{ item.label }}</strong>
+                    <span>{{ item.orders_count }} заказов</span>
+                  </div>
+                  <p class="hint">Оплачено {{ item.paid_count }}</p>
+                </article>
+              {% empty %}
+                <article class="list-item">
+                  <p class="hint">Источников заказов нет.</p>
+                </article>
+              {% endfor %}
+            </div>
+          </div>
+        </article>
+
+        <article class="panel">
+          <h2>Стойка и официанты</h2>
+          {% if closure.top_menu_item_name %}
+            <p class="hint">Топ-позиция: {{ closure.top_menu_item_name }} • {{ closure.top_menu_item_quantity }} шт</p>
+          {% endif %}
+          <div class="section">
+            <h3 class="section-title">Назначенный состав смены</h3>
+            <div class="list">
+              {% for item in closure.assigned_staff_summary %}
+                <article class="list-item">
+                  <div class="row">
+                    <strong>{{ item.name }}</strong>
+                    <span>{{ item.username }}</span>
+                  </div>
+                  <p class="hint">{% if item.role_label %}{{ item.role_label }}{% else %}Сотрудник{% endif %}</p>
+                </article>
+              {% empty %}
+                <article class="list-item">
+                  <p class="hint">Состав смены не был зафиксирован.</p>
+                </article>
+              {% endfor %}
+            </div>
+          </div>
+          <div class="section">
+            <h3 class="section-title">Сотрудники стойки</h3>
+            <div class="list">
+              {% for item in closure.desk_staff_summary %}
+                <article class="list-item">
+                  <div class="row">
+                    <strong>{{ item.name }}</strong>
+                    <span>{{ item.orders_count }} заказов</span>
+                  </div>
+                  <p class="hint">
+                    {% if item.role_label %}{{ item.role_label }} • {% endif %}Оплачено {{ item.paid_orders_count }} • На сумму {{ item.revenue_total }} ₽
+                  </p>
+                </article>
+              {% empty %}
+                <article class="list-item">
+                  <p class="hint">Данных по сотрудникам стойки нет.</p>
+                </article>
+              {% endfor %}
+            </div>
+          </div>
+        </article>
+      </div>
+
+      <div class="subgrid">
+        <article class="panel">
+          <h2>Кухня</h2>
+          <div class="list">
+            {% for item in closure.kitchen_staff_summary %}
+              <article class="list-item">
+                <div class="row">
+                  <strong>{{ item.name }}</strong>
+                  <span>{{ item.orders_count }} заказов</span>
+                </div>
+                <p class="hint">
+                  {% if item.role_label %}{{ item.role_label }} • {% endif %}Оплачено {{ item.paid_orders_count }} • На сумму {{ item.handled_total }} ₽
+                </p>
+              </article>
+            {% empty %}
+              <article class="list-item">
+                <p class="hint">Кухонная атрибуция за смену не зафиксирована.</p>
+              </article>
+            {% endfor %}
+          </div>
+        </article>
+
+        <article class="panel">
+          <h2>Кассовые операции</h2>
+          <div class="list">
+            {% for item in closure.cash_operation_summary %}
+              <article class="list-item">
+                <div class="row">
+                  <strong>{{ item.label }}</strong>
+                  <span>{{ item.delta_total }} ₽</span>
+                </div>
+                <p class="hint">
+                  Операций {{ item.operations_count }} • вход {{ item.incoming_total }} ₽ • выход {{ item.outgoing_total }} ₽
+                </p>
+              </article>
+            {% empty %}
+              <article class="list-item">
+                <p class="hint">Кассовых операций по смене не было.</p>
+              </article>
+            {% endfor %}
+          </div>
+        </article>
+
+        <article class="panel">
+          <h2>Комментарий смены</h2>
+          <p class="hint">{{ closure.comment|default:"Комментарий не добавлен." }}</p>
+        </article>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

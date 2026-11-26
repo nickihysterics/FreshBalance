@@ -1,0 +1,77 @@
+<div class="space-y-6">
+  <section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
+    <h2 class="text-2xl font-semibold text-ink-900">Последние открытия смен</h2>
+    <div class="mt-5 space-y-3">
+      {% for shift in recent_shift_sessions %}
+        <article class="rounded-3xl border border-stone-200/70 bg-stone-50/80 p-4">
+          <div class="flex items-center justify-between gap-3">
+            <h3 class="text-base font-semibold text-ink-900">{{ shift.number }}</h3>
+            <span class="rounded-full bg-white px-3 py-1 text-xs font-semibold uppercase tracking-[0.12em] text-stone-500">
+              {{ shift.get_status_display }}
+            </span>
+          </div>
+          <p class="mt-2 text-sm text-stone-700">
+            {{ shift.started_at|date:"d.m.Y H:i" }} • касса {{ shift.opening_cash_amount }} ₽
+          </p>
+          <p class="mt-1 text-xs text-stone-500">
+            {{ shift.opened_by_name|default:"Не указан" }} • {{ shift.assigned_staff.count }} сотрудников
+          </p>
+        </article>
+      {% empty %}
+        <p class="rounded-3xl border border-dashed border-stone-300 px-4 py-5 text-sm text-stone-600">
+          Открытий смен пока не было.
+        </p>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
+    <h2 class="text-2xl font-semibold text-ink-900">Последние кассовые операции</h2>
+    <div class="mt-5 space-y-3">
+      {% for operation in recent_cash_operations %}
+        <article class="rounded-3xl border border-stone-200/70 bg-stone-50/80 p-4">
+          <div class="flex items-center justify-between gap-3">
+            <h3 class="text-base font-semibold text-ink-900">{{ operation.get_operation_type_display }}</h3>
+            <span class="rounded-full bg-white px-3 py-1 text-xs font-semibold uppercase tracking-[0.12em] text-stone-500">
+              {{ operation.created_at|date:"d.m H:i" }}
+            </span>
+          </div>
+          <p class="mt-2 text-sm text-stone-700">
+            {{ operation.shift_session.number }} • {{ operation.amount }} ₽
+          </p>
+          <p class="mt-1 text-xs text-stone-500">
+            {% if operation.created_by %}{{ operation.created_by.get_username }}{% endif %}{% if operation.note %} • {{ operation.note }}{% endif %}
+          </p>
+        </article>
+      {% empty %}
+        <p class="rounded-3xl border border-dashed border-stone-300 px-4 py-5 text-sm text-stone-600">
+          Кассовых операций пока не было.
+        </p>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
+    <h2 class="text-2xl font-semibold text-ink-900">Последние действия</h2>
+    <div class="mt-5 space-y-3">
+      {% for entry in recent_action_logs %}
+        <article class="rounded-3xl border border-stone-200/70 bg-stone-50/80 p-4">
+          <div class="flex items-center justify-between gap-3">
+            <h3 class="text-base font-semibold text-ink-900">{{ entry.get_action_type_display }}</h3>
+            <span class="rounded-full bg-white px-3 py-1 text-xs font-semibold uppercase tracking-[0.12em] text-stone-500">
+              {{ entry.created_at|date:"d.m H:i" }}
+            </span>
+          </div>
+          <p class="mt-2 text-sm text-stone-700">{{ entry.description }}</p>
+          <p class="mt-1 text-xs text-stone-500">
+            {% if entry.actor_name %}{{ entry.actor_name }}{% if entry.actor_role %} • {{ entry.actor_role }}{% endif %}{% else %}Системное событие{% endif %}
+          </p>
+        </article>
+      {% empty %}
+        <p class="rounded-3xl border border-dashed border-stone-300 px-4 py-5 text-sm text-stone-600">
+          Журнал действий пока пуст.
+        </p>
+      {% endfor %}
+    </div>
+  </section>
+</div>

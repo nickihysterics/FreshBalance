@@ -1,0 +1,66 @@
+<div class="space-y-6">
+  <section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
+    <h2 class="text-2xl font-semibold text-ink-900">Зоны риска по складу</h2>
+    <div class="mt-5 space-y-3">
+      {% for ingredient in low_stock_ingredients %}
+        <article class="rounded-3xl border border-accent-500/20 bg-accent-500/10 p-4">
+          <h3 class="text-lg font-semibold text-ink-900">{{ ingredient.name }}</h3>
+          <p class="mt-2 text-sm text-stone-700">
+            Доступно {{ ingredient.available_quantity }} {{ ingredient.get_unit_display }} при минимуме {{ ingredient.min_stock_level }} {{ ingredient.get_unit_display }}.
+          </p>
+        </article>
+      {% empty %}
+        <p class="rounded-3xl border border-dashed border-stone-300 px-4 py-5 text-sm text-stone-600">
+          Критичных остатков сейчас нет.
+        </p>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
+    <h2 class="text-2xl font-semibold text-ink-900">Партии с близким сроком</h2>
+    <div class="mt-5 space-y-3">
+      {% for batch in expiring_batches %}
+        <article class="rounded-3xl border border-stone-200/70 bg-stone-50/80 p-4">
+          <div class="flex items-center justify-between gap-3">
+            <h3 class="text-lg font-semibold text-ink-900">{{ batch.ingredient.name }}</h3>
+            <span class="rounded-full bg-white px-3 py-1 text-xs font-semibold uppercase tracking-[0.12em] text-stone-500">
+              {{ batch.expires_at|date:"d.m.Y" }}
+            </span>
+          </div>
+          <p class="mt-2 text-sm text-stone-700">
+            Остаток {{ batch.quantity_remaining }} {{ batch.ingredient.get_unit_display }}{% if batch.supplier %}, поставщик {{ batch.supplier }}{% endif %}.
+          </p>
+        </article>
+      {% empty %}
+        <p class="rounded-3xl border border-dashed border-stone-300 px-4 py-5 text-sm text-stone-600">
+          Нет партий с ближайшим истечением срока.
+        </p>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
+    <h2 class="text-2xl font-semibold text-ink-900">Последние заказы</h2>
+    <div class="mt-5 space-y-3">
+      {% for order in recent_orders %}
+        <article class="rounded-3xl border border-stone-200/70 bg-stone-50/80 p-4">
+          <div class="flex items-center justify-between gap-3">
+            <h3 class="text-base font-semibold text-ink-900">{{ order.order_number }}</h3>
+            <span class="rounded-full bg-white px-3 py-1 text-xs font-semibold uppercase tracking-[0.12em] text-stone-500">
+              {{ order.get_status_display }}
+            </span>
+          </div>
+          <p class="mt-2 text-sm text-stone-700">{{ order.customer_name }} • {{ order.total_amount }} ₽</p>
+          <p class="mt-1 text-xs text-stone-500">
+            {{ order.get_payment_status_display }}{% if order.payment_method %} • {{ order.get_payment_method_display }}{% endif %}
+          </p>
+        </article>
+      {% empty %}
+        <p class="rounded-3xl border border-dashed border-stone-300 px-4 py-5 text-sm text-stone-600">
+          Заказов пока нет.
+        </p>
+      {% endfor %}
+    </div>
+  </section>
+</div>

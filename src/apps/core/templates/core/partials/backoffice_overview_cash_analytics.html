@@ -1,0 +1,135 @@
+<section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
+  <div class="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+    <div>
+      <h2 class="text-2xl font-semibold text-ink-900">Оперативная касса смены</h2>
+      <p class="mt-2 text-sm text-stone-700">
+        Живой расчет наличной кассы по открытой смене: старт, продажи, возвраты и ручные движения до момента закрытия.
+      </p>
+    </div>
+    {% if active_shift_analytics.shift_session %}
+      <div class="rounded-3xl border border-brand-500/20 bg-brand-50/60 px-4 py-3 text-sm text-stone-700">
+        <p class="font-semibold text-ink-900">{{ active_shift_analytics.shift_session.number }}</p>
+        <p class="mt-1">По состоянию на {{ active_shift_analytics.as_of|date:"d.m.Y H:i" }}</p>
+        {% if active_shift_analytics.has_multiple_active_shifts %}
+          <p class="mt-1 text-xs text-stone-500">
+            Дополнительно открыто смен: {{ active_shift_analytics.other_active_shifts_count }}
+          </p>
+        {% endif %}
+      </div>
+    {% endif %}
+  </div>
+
+  {% if active_shift_analytics.shift_session %}
+    <div class="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-6">
+      <article class="rounded-3xl bg-ink-900 p-4 text-white">
+        <p class="text-xs uppercase tracking-[0.12em] text-brand-100/70">Старт кассы</p>
+        <p class="mt-2 text-2xl font-semibold">{{ active_shift_analytics.summary.opening_cash_amount }} ₽</p>
+      </article>
+      <article class="rounded-3xl border border-white/60 bg-white/80 p-4">
+        <p class="text-xs uppercase tracking-[0.12em] text-stone-500">Наличные продажи</p>
+        <p class="mt-2 text-2xl font-semibold text-ink-900">{{ active_shift_analytics.summary.cash_sales_total }} ₽</p>
+      </article>
+      <article class="rounded-3xl border border-white/60 bg-white/80 p-4">
+        <p class="text-xs uppercase tracking-[0.12em] text-stone-500">Безналичные продажи</p>
+        <p class="mt-2 text-2xl font-semibold text-ink-900">{{ active_shift_analytics.summary.cashless_sales_total }} ₽</p>
+      </article>
+      <article class="rounded-3xl border border-white/60 bg-white/80 p-4">
+        <p class="text-xs uppercase tracking-[0.12em] text-stone-500">Возвраты наличными</p>
+        <p class="mt-2 text-2xl font-semibold text-ink-900">{{ active_shift_analytics.summary.cash_refunds_total }} ₽</p>
+      </article>
+      <article class="rounded-3xl border border-white/60 bg-white/80 p-4">
+        <p class="text-xs uppercase tracking-[0.12em] text-stone-500">Ручные движения</p>
+        <p class="mt-2 text-2xl font-semibold text-ink-900">{{ active_shift_analytics.summary.cash_operations_total }} ₽</p>
+      </article>
+      <article class="rounded-3xl border border-white/60 bg-white/80 p-4">
+        <p class="text-xs uppercase tracking-[0.12em] text-stone-500">Ожидаемый остаток</p>
+        <p class="mt-2 text-2xl font-semibold text-ink-900">{{ active_shift_analytics.summary.expected_cash_amount }} ₽</p>
+      </article>
+    </div>
+
+    <section class="mt-6 grid gap-6 lg:grid-cols-2">
+      <div>
+        <h3 class="text-lg font-semibold text-ink-900">Разбивка по оплатам</h3>
+        <div class="mt-4 space-y-3">
+          {% for item in active_shift_analytics.payment_method_summary %}
+            <article class="rounded-3xl border border-stone-200/70 bg-stone-50/80 p-4">
+              <div class="flex items-center justify-between gap-3">
+                <div class="flex items-center gap-2">
+                  <h4 class="text-base font-semibold text-ink-900">{{ item.label }}</h4>
+                  {% if item.affects_cash %}
+                    <span class="rounded-full bg-brand-50 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-brand-700">
+                      В кассе
+                    </span>
+                  {% endif %}
+                </div>
+                <span class="rounded-full bg-white px-3 py-1 text-xs font-semibold uppercase tracking-[0.12em] text-stone-500">
+                  {{ item.net_total }} ₽
+                </span>
+              </div>
+              <p class="mt-2 text-sm text-stone-700">
+                Оплачено {{ item.paid_orders_count }} • {{ item.paid_total }} ₽
+                {% if item.refunded_orders_count %}<br>Возвраты {{ item.refunded_orders_count }} • {{ item.refunded_total }} ₽{% endif %}
+              </p>
+            </article>
+          {% empty %}
+            <p class="rounded-3xl border border-dashed border-stone-300 px-4 py-5 text-sm text-stone-600">
+              По активной смене оплат пока нет.
+            </p>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div>
+        <h3 class="text-lg font-semibold text-ink-900">Журнал ручных движений</h3>
+        <div class="mt-4 space-y-3">
+          {% for item in active_shift_analytics.cash_operation_summary %}
+            <article class="rounded-3xl border border-stone-200/70 bg-stone-50/80 p-4">
+              <div class="flex items-center justify-between gap-3">
+                <h4 class="text-base font-semibold text-ink-900">{{ item.label }}</h4>
+                <span class="rounded-full bg-white px-3 py-1 text-xs font-semibold uppercase tracking-[0.12em] text-stone-500">
+                  {{ item.delta_total }} ₽
+                </span>
+              </div>
+              <p class="mt-2 text-sm text-stone-700">
+                Операций {{ item.operations_count }} • вход {{ item.incoming_total }} ₽ • выход {{ item.outgoing_total }} ₽
+              </p>
+            </article>
+          {% empty %}
+            <p class="rounded-3xl border border-dashed border-stone-300 px-4 py-5 text-sm text-stone-600">
+              По активной смене ручных кассовых движений пока не было.
+            </p>
+          {% endfor %}
+        </div>
+      </div>
+    </section>
+
+    <section class="mt-6">
+      <h3 class="text-lg font-semibold text-ink-900">Последние кассовые операции</h3>
+      <div class="mt-4 grid gap-3 md:grid-cols-2">
+        {% for operation in active_shift_analytics.recent_cash_operations %}
+          <article class="rounded-3xl border border-stone-200/70 bg-stone-50/80 p-4">
+            <div class="flex items-center justify-between gap-3">
+              <h4 class="text-base font-semibold text-ink-900">{{ operation.get_operation_type_display }}</h4>
+              <span class="rounded-full bg-white px-3 py-1 text-xs font-semibold uppercase tracking-[0.12em] text-stone-500">
+                {{ operation.created_at|date:"d.m H:i" }}
+              </span>
+            </div>
+            <p class="mt-2 text-sm text-stone-700">{{ operation.amount }} ₽</p>
+            <p class="mt-1 text-xs text-stone-500">
+              {% if operation.created_by %}{{ operation.created_by.get_username }}{% else %}Системная запись{% endif %}
+              {% if operation.note %} • {{ operation.note }}{% endif %}
+            </p>
+          </article>
+        {% empty %}
+          <p class="rounded-3xl border border-dashed border-stone-300 px-4 py-5 text-sm text-stone-600">
+            Последних кассовых операций по смене пока нет.
+          </p>
+        {% endfor %}
+      </div>
+    </section>
+  {% else %}
+    <p class="mt-5 rounded-3xl border border-dashed border-stone-300 px-4 py-5 text-sm text-stone-600">
+      Оперативная кассовая аналитика появится после открытия смены и первых оплат.
+    </p>
+  {% endif %}
+</section>

@@ -1,0 +1,22 @@
+<section class="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
+  <article class="rounded-3xl bg-ink-900 p-5 text-white">
+    <p class="text-xs uppercase tracking-[0.24em] text-brand-100/70">Активных смен</p>
+    <p class="mt-3 text-3xl font-semibold">{{ active_shift_summary.active_count }}</p>
+  </article>
+  <article class="rounded-3xl border border-white/60 bg-white/80 p-5">
+    <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Состав смены</p>
+    <p class="mt-3 text-3xl font-semibold">{{ active_shift_summary.team_members_count }}</p>
+  </article>
+  <article class="rounded-3xl border border-white/60 bg-white/80 p-5">
+    <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Старт кассы</p>
+    <p class="mt-3 text-3xl font-semibold">{{ active_shift_summary.opening_cash_total }}</p>
+  </article>
+  <article class="rounded-3xl border border-white/60 bg-white/80 p-5">
+    <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Кассовые операции</p>
+    <p class="mt-3 text-3xl font-semibold">{{ active_shift_summary.cash_operations_total }}</p>
+  </article>
+  <article class="rounded-3xl border border-white/60 bg-white/80 p-5">
+    <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Заказов всего</p>
+    <p class="mt-3 text-3xl font-semibold">{{ orders_count }}</p>
+  </article>
+</section>

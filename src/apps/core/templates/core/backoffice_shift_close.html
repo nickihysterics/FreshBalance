@@ -1,0 +1,264 @@
+{% extends "core/backoffice_base.html" %}
+
+{% block title %}FreshBalance | Закрытие смены{% endblock %}
+{% block backoffice_heading %}Закрытие смены{% endblock %}
+{% block backoffice_intro %}
+  Закрытие теперь опирается на открытую смену: старт берется из ее времени и кассы, а финал дополняется итоговой инвентаризацией, фактическим остатком кассы и snapshot по сотрудникам.
+{% endblock %}
+
+{% block backoffice_content %}
+<div data-backoffice-live-root data-live-url="{{ backoffice_live_url }}" data-ws-path="{{ backoffice_live_ws_path }}">
+  <section class="mt-6 flex flex-wrap items-center gap-3">
+    <a href="{{ export_csv_url }}" class="rounded-2xl border border-stone-300 bg-white px-5 py-3 text-sm font-semibold uppercase tracking-[0.12em] text-stone-700 transition hover:border-brand-500 hover:text-brand-700">
+      Экспорт CSV
+    </a>
+    <a href="{{ export_xlsx_url }}" class="rounded-2xl border border-stone-300 bg-white px-5 py-3 text-sm font-semibold uppercase tracking-[0.12em] text-stone-700 transition hover:border-brand-500 hover:text-brand-700">
+      Экспорт XLSX
+    </a>
+    <span data-live-status class="rounded-full border border-brand-500/20 bg-brand-50 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-brand-700">
+      live sync
+    </span>
+  </section>
+
+  <div class="mt-6" data-shift-close-preview-metrics>
+    {% include "core/partials/backoffice_shift_close_preview_metrics.html" %}
+  </div>
+
+  <div class="mt-6" data-shift-close-success>
+    {% include "core/partials/backoffice_shift_close_success.html" %}
+  </div>
+
+  <section class="mt-6 grid gap-6 xl:grid-cols-[1.1fr_0.9fr]">
+    <div class="space-y-6">
+      <section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
+        <h2 class="text-2xl font-semibold text-ink-900">Закрыть открытую смену</h2>
+        {% if not active_shift_sessions %}
+          <div class="mt-5 rounded-3xl border border-dashed border-stone-300 px-5 py-6 text-sm text-stone-700">
+            Открытых смен сейчас нет. Сначала создайте смену на экране открытия.
+            <div class="mt-4">
+              <a href="{% url 'backoffice_shift_open' %}" class="inline-flex rounded-full border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-stone-700 transition hover:border-brand-500 hover:text-brand-700">
+                Перейти к открытию смены
+              </a>
+            </div>
+          </div>
+        {% else %}
+          <form method="post" class="mt-5 space-y-5">
+            {% csrf_token %}
+
+            <div>
+              <label class="mb-2 block text-xs font-semibold uppercase tracking-[0.12em] text-stone-500" for="{{ form.shift_session.id_for_label }}">
+                {{ form.shift_session.label }}
+              </label>
+              {{ form.shift_session }}
+              {% if form.shift_session.errors %}
+                <div class="mt-2 text-sm text-red-600">
+                  {% for error in form.shift_session.errors %}
+                    <p>{{ error }}</p>
+                  {% endfor %}
+                </div>
+              {% endif %}
+            </div>
+
+            <div class="grid gap-4 md:grid-cols-2">
+              <div>
+                <label class="mb-2 block text-xs font-semibold uppercase tracking-[0.12em] text-stone-500" for="{{ form.started_at.id_for_label }}">
+                  {{ form.started_at.label }}
+                </label>
+                {{ form.started_at }}
+              </div>
+              <div>
+                <label class="mb-2 block text-xs font-semibold uppercase tracking-[0.12em] text-stone-500" for="{{ form.closed_at.id_for_label }}">
+                  {{ form.closed_at.label }}
+                </label>
+                {{ form.closed_at }}
+                {% if form.closed_at.errors %}
+                  <div class="mt-2 text-sm text-red-600">
+                    {% for error in form.closed_at.errors %}
+                      <p>{{ error }}</p>
+                    {% endfor %}
+                  </div>
+                {% endif %}
+              </div>
+            </div>
+
+            <div class="grid gap-4 md:grid-cols-2">
+              <div>
+                <label class="mb-2 block text-xs font-semibold uppercase tracking-[0.12em] text-stone-500" for="{{ form.actual_cash_amount.id_for_label }}">
+                  {{ form.actual_cash_amount.label }}
+                </label>
+                {{ form.actual_cash_amount }}
+                {% if form.actual_cash_amount.errors %}
+                  <div class="mt-2 text-sm text-red-600">
+                    {% for error in form.actual_cash_amount.errors %}
+                      <p>{{ error }}</p>
+                    {% endfor %}
+                  </div>
+                {% endif %}
+              </div>
+              <div>
+                <label class="mb-2 block text-xs font-semibold uppercase tracking-[0.12em] text-stone-500" for="{{ form.stocktake_session.id_for_label }}">
+                  {{ form.stocktake_session.label }}
+                </label>
+                {{ form.stocktake_session }}
+                {% if form.stocktake_session.errors %}
+                  <div class="mt-2 text-sm text-red-600">
+                    {% for error in form.stocktake_session.errors %}
+                      <p>{{ error }}</p>
+                    {% endfor %}
+                  </div>
+                {% endif %}
+                {% if not form.stocktake_session.field.queryset %}
+                  <p class="mt-2 text-sm text-red-600">
+                    Для выбранной смены нет свободной итоговой инвентаризации.
+                  </p>
+                {% endif %}
+              </div>
+            </div>
+
+            <div>
+              <label class="mb-2 block text-xs font-semibold uppercase tracking-[0.12em] text-stone-500" for="{{ form.comment.id_for_label }}">
+                {{ form.comment.label }}
+              </label>
+              {{ form.comment }}
+            </div>
+
+            {% if form.non_field_errors %}
+              <div class="rounded-3xl border border-red-300/40 bg-red-50 px-4 py-3 text-sm text-red-700">
+                {% for error in form.non_field_errors %}
+                  <p>{{ error }}</p>
+                {% endfor %}
+              </div>
+            {% endif %}
+
+            <button type="submit" class="w-full rounded-2xl bg-brand-500 px-5 py-4 text-sm font-semibold uppercase tracking-[0.12em] text-white transition hover:bg-brand-700">
+              Закрыть смену и сохранить snapshot
+            </button>
+          </form>
+        {% endif %}
+      </section>
+
+      <div data-shift-close-preview>
+        {% include "core/partials/backoffice_shift_close_preview.html" %}
+      </div>
+    </div>
+
+    <div data-shift-close-side-panels>
+      {% include "core/partials/backoffice_shift_close_side_panels.html" %}
+    </div>
+  </section>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+  {{ block.super }}
+  <script>
+    (() => {
+      const root = document.querySelector("[data-backoffice-live-root]");
+      if (!root) return;
+
+      const liveUrl = root.dataset.liveUrl;
+      const wsPath = root.dataset.wsPath;
+      const statusNode = root.querySelector("[data-live-status]");
+      const fragmentTargets = {
+        preview_metrics: root.querySelector("[data-shift-close-preview-metrics]"),
+        success_closure: root.querySelector("[data-shift-close-success]"),
+        preview_snapshot: root.querySelector("[data-shift-close-preview]"),
+        side_panels: root.querySelector("[data-shift-close-side-panels]"),
+      };
+      const protocol = window.location.protocol === "https:" ? "wss" : "ws";
+      const wsUrl = `${protocol}://${window.location.host}${wsPath}`;
+      let refreshInFlight = false;
+      let pollTimer = null;
+      let reconnectTimer = null;
+      let socket = null;
+      let intentionalClose = false;
+
+      function setStatus(text, theme = "brand") {
+        if (!statusNode) return;
+        const classNameByTheme = {
+          brand: "rounded-full border border-brand-500/20 bg-brand-50 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-brand-700",
+          muted: "rounded-full border border-stone-300 bg-white px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-stone-600",
+          warning: "rounded-full border border-accent-500/20 bg-accent-500/10 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-accent-700",
+        };
+        statusNode.className = classNameByTheme[theme] || classNameByTheme.brand;
+        statusNode.textContent = text;
+      }
+
+      async function refreshPanels() {
+        if (refreshInFlight || !liveUrl) return;
+        refreshInFlight = true;
+        setStatus("syncing", "muted");
+        try {
+          const response = await fetch(liveUrl, {
+            headers: { "X-Requested-With": "XMLHttpRequest" },
+            credentials: "same-origin",
+          });
+          if (!response.ok) throw new Error(`Live request failed with ${response.status}`);
+          const payload = await response.json();
+          if (!payload.ok || !payload.fragments) throw new Error("Live payload is invalid");
+          Object.entries(fragmentTargets).forEach(([key, target]) => {
+            if (target && typeof payload.fragments[key] === "string") {
+              target.innerHTML = payload.fragments[key];
+            }
+          });
+          setStatus("live sync", "brand");
+        } catch (error) {
+          setStatus("sync retry", "warning");
+        } finally {
+          refreshInFlight = false;
+        }
+      }
+
+      function ensurePolling() {
+        if (pollTimer) return;
+        pollTimer = window.setInterval(refreshPanels, 15000);
+      }
+
+      function scheduleReconnect() {
+        if (intentionalClose || reconnectTimer) return;
+        reconnectTimer = window.setTimeout(() => {
+          reconnectTimer = null;
+          startSocket();
+        }, 3000);
+      }
+
+      function startSocket() {
+        if (!wsPath || !window.WebSocket) {
+          ensurePolling();
+          return;
+        }
+        if (socket && (socket.readyState === window.WebSocket.OPEN || socket.readyState === window.WebSocket.CONNECTING)) {
+          return;
+        }
+        setStatus("live stream", "muted");
+        socket = new window.WebSocket(wsUrl);
+        socket.addEventListener("open", () => setStatus("live stream", "brand"));
+        socket.addEventListener("message", (event) => {
+          let message = null;
+          try {
+            message = JSON.parse(event.data);
+          } catch (error) {
+            return;
+          }
+          if (message.kind === "backoffice-refresh") {
+            refreshPanels();
+          }
+        });
+        socket.addEventListener("close", () => {
+          socket = null;
+          setStatus("fallback poll", "warning");
+          ensurePolling();
+          scheduleReconnect();
+        });
+        socket.addEventListener("error", () => setStatus("fallback poll", "warning"));
+      }
+
+      window.addEventListener("beforeunload", () => {
+        intentionalClose = true;
+        if (socket) socket.close();
+      });
+
+      startSocket();
+    })();
+  </script>
+{% endblock %}

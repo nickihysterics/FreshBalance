@@ -1,0 +1,48 @@
+{% if preview_snapshot %}
+  <section class="grid gap-4 md:grid-cols-2 xl:grid-cols-10">
+    <article class="rounded-3xl bg-ink-900 p-5 text-white">
+      <p class="text-xs uppercase tracking-[0.24em] text-brand-100/70">Заказы</p>
+      <p class="mt-3 text-3xl font-semibold">{{ preview_snapshot.summary.orders_count }}</p>
+    </article>
+    <article class="rounded-3xl border border-white/60 bg-white/80 p-5">
+      <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Выручка</p>
+      <p class="mt-3 text-3xl font-semibold">{{ preview_snapshot.summary.revenue_total }}</p>
+    </article>
+    <article class="rounded-3xl border border-white/60 bg-white/80 p-5">
+      <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Оплачено</p>
+      <p class="mt-3 text-3xl font-semibold">{{ preview_snapshot.summary.paid_orders_count }}</p>
+    </article>
+    <article class="rounded-3xl border border-white/60 bg-white/80 p-5">
+      <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Не оплачено</p>
+      <p class="mt-3 text-3xl font-semibold">{{ preview_snapshot.summary.pending_payment_orders_count }}</p>
+    </article>
+    <article class="rounded-3xl border border-white/60 bg-white/80 p-5">
+      <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Старт кассы</p>
+      <p class="mt-3 text-3xl font-semibold">{{ preview_snapshot.summary.opening_cash_amount }}</p>
+    </article>
+    <article class="rounded-3xl border border-white/60 bg-white/80 p-5">
+      <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Наличные продажи</p>
+      <p class="mt-3 text-3xl font-semibold">{{ preview_snapshot.summary.cash_sales_total }}</p>
+    </article>
+    <article class="rounded-3xl border border-white/60 bg-white/80 p-5">
+      <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Безнал</p>
+      <p class="mt-3 text-3xl font-semibold">{{ preview_snapshot.summary.cashless_sales_total }}</p>
+    </article>
+    <article class="rounded-3xl border border-white/60 bg-white/80 p-5">
+      <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Операции кассы</p>
+      <p class="mt-3 text-3xl font-semibold">{{ preview_snapshot.summary.cash_operations_total }}</p>
+    </article>
+    <article class="rounded-3xl border border-white/60 bg-white/80 p-5">
+      <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Расчет кассы</p>
+      <p class="mt-3 text-3xl font-semibold">{{ preview_snapshot.summary.expected_cash_amount }}</p>
+    </article>
+    <article class="rounded-3xl border border-white/60 bg-white/80 p-5">
+      <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Факт кассы</p>
+      <p class="mt-3 text-3xl font-semibold">{{ preview_snapshot.summary.actual_cash_amount }}</p>
+    </article>
+    <article class="rounded-3xl border border-white/60 bg-white/80 p-5">
+      <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Расхождение</p>
+      <p class="mt-3 text-3xl font-semibold">{{ preview_snapshot.summary.cash_variance_amount }}</p>
+    </article>
+  </section>
+{% endif %}
