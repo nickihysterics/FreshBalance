@@ -1,0 +1,228 @@
+{% extends "core/backoffice_base.html" %}
+
+{% block title %}FreshBalance | Обзор backoffice{% endblock %}
+{% block backoffice_heading %}Операционный обзор смены{% endblock %}
+{% block backoffice_intro %}
+  Внутренний контур уже разделен на рабочие модули. Ниже видно, где менеджер принимает поставки, официант оформляет заказ, а бариста ведет очередь приготовления.
+{% endblock %}
+
+{% block backoffice_content %}
+<div data-backoffice-live-root data-live-url="{{ backoffice_live_url }}" data-ws-path="{{ backoffice_live_ws_path }}">
+  <section class="mt-6 flex items-center gap-3">
+    <span data-live-status class="rounded-full border border-brand-500/20 bg-brand-50 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-brand-700">
+      live sync
+    </span>
+  </section>
+
+  <div class="mt-6" data-overview-metrics>
+    {% include "core/partials/backoffice_overview_metrics.html" %}
+  </div>
+
+  <section class="mt-6 grid gap-6 xl:grid-cols-[1.15fr_0.85fr]">
+    <div class="space-y-6">
+      <section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
+        <h2 class="text-2xl font-semibold text-ink-900">Рабочие пространства</h2>
+        <div class="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+          <a class="rounded-[1.75rem] border border-stone-200/70 bg-stone-50/80 p-5 transition hover:border-brand-500 hover:bg-white" href="{% url 'backoffice_inventory' %}">
+            <p class="text-xs uppercase tracking-[0.18em] text-brand-700">Менеджер</p>
+            <h3 class="mt-3 text-xl font-semibold text-ink-900">Склад и приемка</h3>
+            <p class="mt-2 text-sm leading-6 text-stone-700">Партии, сроки, минимальные остатки и поставки.</p>
+          </a>
+          <a class="rounded-[1.75rem] border border-stone-200/70 bg-stone-50/80 p-5 transition hover:border-brand-500 hover:bg-white" href="{% url 'backoffice_shift_open' %}">
+            <p class="text-xs uppercase tracking-[0.18em] text-brand-700">Управление</p>
+            <h3 class="mt-3 text-xl font-semibold text-ink-900">Открытие смены</h3>
+            <p class="mt-2 text-sm leading-6 text-stone-700">Старт кассы, состав смены и запуск рабочего дня.</p>
+          </a>
+          <a class="rounded-[1.75rem] border border-stone-200/70 bg-stone-50/80 p-5 transition hover:border-brand-500 hover:bg-white" href="{% url 'backoffice_stocktake' %}">
+            <p class="text-xs uppercase tracking-[0.18em] text-brand-700">Менеджер</p>
+            <h3 class="mt-3 text-xl font-semibold text-ink-900">Инвентаризация</h3>
+            <p class="mt-2 text-sm leading-6 text-stone-700">Фактический пересчет остатков, недостачи и излишки.</p>
+          </a>
+          <a class="rounded-[1.75rem] border border-stone-200/70 bg-stone-50/80 p-5 transition hover:border-brand-500 hover:bg-white" href="{% url 'backoffice_procurement' %}">
+            <p class="text-xs uppercase tracking-[0.18em] text-brand-700">Управление</p>
+            <h3 class="mt-3 text-xl font-semibold text-ink-900">Закупки и поставщики</h3>
+            <p class="mt-2 text-sm leading-6 text-stone-700">Заказы поставщикам, приемка и пополнение минимальных остатков.</p>
+          </a>
+          <a class="rounded-[1.75rem] border border-stone-200/70 bg-stone-50/80 p-5 transition hover:border-brand-500 hover:bg-white" href="{% url 'backoffice_shift_close' %}">
+            <p class="text-xs uppercase tracking-[0.18em] text-brand-700">Управление</p>
+            <h3 class="mt-3 text-xl font-semibold text-ink-900">Закрытие смены</h3>
+            <p class="mt-2 text-sm leading-6 text-stone-700">Итоги по заказам, выручке, списаниям и финальной инвентаризации.</p>
+          </a>
+          {% if has_reports_access %}
+            <a class="rounded-[1.75rem] border border-stone-200/70 bg-stone-50/80 p-5 transition hover:border-brand-500 hover:bg-white" href="{% url 'backoffice_reports' %}">
+              <p class="text-xs uppercase tracking-[0.18em] text-brand-700">Директор</p>
+              <h3 class="mt-3 text-xl font-semibold text-ink-900">Отчеты и аналитика</h3>
+              <p class="mt-2 text-sm leading-6 text-stone-700">Выручка, топ-позиции, списания и расход ингредиентов.</p>
+            </a>
+          {% endif %}
+          <a class="rounded-[1.75rem] border border-stone-200/70 bg-stone-50/80 p-5 transition hover:border-brand-500 hover:bg-white" href="{% url 'backoffice_order_create' %}">
+            <p class="text-xs uppercase tracking-[0.18em] text-brand-700">Официант</p>
+            <h3 class="mt-3 text-xl font-semibold text-ink-900">Оформление заказа</h3>
+            <p class="mt-2 text-sm leading-6 text-stone-700">Выбор позиций, комментарий для кухни и фиксация оплаты.</p>
+          </a>
+          <a class="rounded-[1.75rem] border border-stone-200/70 bg-stone-50/80 p-5 transition hover:border-brand-500 hover:bg-white" href="{% url 'backoffice_kitchen' %}">
+            <p class="text-xs uppercase tracking-[0.18em] text-brand-700">Бариста</p>
+            <h3 class="mt-3 text-xl font-semibold text-ink-900">Кухня и очередь</h3>
+            <p class="mt-2 text-sm leading-6 text-stone-700">Статусы приготовления, выдача и визуальный контроль потока.</p>
+          </a>
+        </div>
+      </section>
+
+      <div data-overview-current-shift>
+        {% include "core/partials/backoffice_overview_current_shift.html" %}
+      </div>
+
+      <div data-overview-cash-analytics>
+        {% include "core/partials/backoffice_overview_cash_analytics.html" %}
+      </div>
+
+      <section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
+        <h2 class="text-2xl font-semibold text-ink-900">Доменные приложения</h2>
+        <div class="mt-5 grid gap-4 md:grid-cols-2">
+          {% for module in modules %}
+            <article class="rounded-3xl border border-stone-200/70 bg-stone-50/80 p-4">
+              <h3 class="text-lg font-semibold text-ink-900">{{ module.title }}</h3>
+              <p class="mt-2 text-sm leading-6 text-stone-700">{{ module.text }}</p>
+            </article>
+          {% endfor %}
+        </div>
+      </section>
+    </div>
+
+    <div data-overview-side-panels>
+      {% include "core/partials/backoffice_overview_side_panels.html" %}
+    </div>
+  </section>
+
+  <section class="mt-6 rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
+    <h2 class="text-2xl font-semibold text-ink-900">Роли и ответственность</h2>
+    <div class="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-5">
+      {% for role in roles %}
+        <article class="rounded-3xl border border-stone-200/70 bg-stone-50/80 p-4">
+          <h3 class="text-lg font-semibold text-ink-900">{{ role.name }}</h3>
+          <p class="mt-2 text-sm leading-6 text-stone-700">{{ role.focus }}</p>
+        </article>
+      {% endfor %}
+    </div>
+  </section>
+
+  <div class="mt-6" data-overview-bottom-panels>
+    {% include "core/partials/backoffice_overview_bottom_panels.html" %}
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+  {{ block.super }}
+  <script>
+    (() => {
+      const root = document.querySelector("[data-backoffice-live-root]");
+      if (!root) return;
+
+      const liveUrl = root.dataset.liveUrl;
+      const wsPath = root.dataset.wsPath;
+      const statusNode = root.querySelector("[data-live-status]");
+      const fragmentTargets = {
+        metrics: root.querySelector("[data-overview-metrics]"),
+        current_shift: root.querySelector("[data-overview-current-shift]"),
+        cash_analytics: root.querySelector("[data-overview-cash-analytics]"),
+        side_panels: root.querySelector("[data-overview-side-panels]"),
+        bottom_panels: root.querySelector("[data-overview-bottom-panels]"),
+      };
+      const protocol = window.location.protocol === "https:" ? "wss" : "ws";
+      const wsUrl = `${protocol}://${window.location.host}${wsPath}`;
+      let refreshInFlight = false;
+      let pollTimer = null;
+      let reconnectTimer = null;
+      let socket = null;
+      let intentionalClose = false;
+
+      function setStatus(text, theme = "brand") {
+        if (!statusNode) return;
+        const classNameByTheme = {
+          brand: "rounded-full border border-brand-500/20 bg-brand-50 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-brand-700",
+          muted: "rounded-full border border-stone-300 bg-white px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-stone-600",
+          warning: "rounded-full border border-accent-500/20 bg-accent-500/10 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-accent-700",
+        };
+        statusNode.className = classNameByTheme[theme] || classNameByTheme.brand;
+        statusNode.textContent = text;
+      }
+
+      async function refreshPanels() {
+        if (refreshInFlight || !liveUrl) return;
+        refreshInFlight = true;
+        setStatus("syncing", "muted");
+        try {
+          const response = await fetch(liveUrl, {
+            headers: { "X-Requested-With": "XMLHttpRequest" },
+            credentials: "same-origin",
+          });
+          if (!response.ok) throw new Error(`Live request failed with ${response.status}`);
+          const payload = await response.json();
+          if (!payload.ok || !payload.fragments) throw new Error("Live payload is invalid");
+          Object.entries(fragmentTargets).forEach(([key, target]) => {
+            if (target && typeof payload.fragments[key] === "string") {
+              target.innerHTML = payload.fragments[key];
+            }
+          });
+          setStatus("live sync", "brand");
+        } catch (error) {
+          setStatus("sync retry", "warning");
+        } finally {
+          refreshInFlight = false;
+        }
+      }
+
+      function ensurePolling() {
+        if (pollTimer) return;
+        pollTimer = window.setInterval(refreshPanels, 15000);
+      }
+
+      function scheduleReconnect() {
+        if (intentionalClose || reconnectTimer) return;
+        reconnectTimer = window.setTimeout(() => {
+          reconnectTimer = null;
+          startSocket();
+        }, 3000);
+      }
+
+      function startSocket() {
+        if (!wsPath || !window.WebSocket) {
+          ensurePolling();
+          return;
+        }
+        if (socket && (socket.readyState === window.WebSocket.OPEN || socket.readyState === window.WebSocket.CONNECTING)) {
+          return;
+        }
+        setStatus("live stream", "muted");
+        socket = new window.WebSocket(wsUrl);
+        socket.addEventListener("open", () => setStatus("live stream", "brand"));
+        socket.addEventListener("message", (event) => {
+          let message = null;
+          try {
+            message = JSON.parse(event.data);
+          } catch (error) {
+            return;
+          }
+          if (message.kind === "backoffice-refresh") {
+            refreshPanels();
+          }
+        });
+        socket.addEventListener("close", () => {
+          socket = null;
+          setStatus("fallback poll", "warning");
+          ensurePolling();
+          scheduleReconnect();
+        });
+        socket.addEventListener("error", () => setStatus("fallback poll", "warning"));
+      }
+
+      window.addEventListener("beforeunload", () => {
+        intentionalClose = true;
+        if (socket) socket.close();
+      });
+
+      startSocket();
+    })();
+  </script>
+{% endblock %}

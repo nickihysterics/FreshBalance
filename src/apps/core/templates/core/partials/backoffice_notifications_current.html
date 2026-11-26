@@ -1,0 +1,74 @@
+<section class="grid gap-6 xl:grid-cols-2">
+  <section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
+    <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+      <h2 class="text-2xl font-semibold text-ink-900">Активные сигналы</h2>
+      {% if current_alerts %}
+        <form method="post" action="{% url 'backoffice_notifications_acknowledge_filtered' %}">
+          {% csrf_token %}
+          <input type="hidden" name="query" value="{{ notification_filters.query }}">
+          <input type="hidden" name="severity" value="{{ notification_filters.severity }}">
+          <input type="hidden" name="history_state" value="{{ notification_filters.history_state }}">
+          <button type="submit" class="rounded-2xl border border-stone-300 bg-white px-4 py-3 text-sm font-semibold text-stone-700 transition hover:border-brand-500 hover:text-brand-700">
+            Скрыть всю текущую выборку
+          </button>
+        </form>
+      {% endif %}
+    </div>
+    <div class="mt-5 space-y-3">
+      {% for alert in current_alerts %}
+        <article class="rounded-3xl border p-4 {% if alert.severity == 'urgent' %}border-red-300/40 bg-red-50/80{% elif alert.severity == 'warning' %}border-accent-500/20 bg-accent-500/10{% else %}border-brand-500/20 bg-brand-50/70{% endif %}">
+          <div class="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+            <div>
+              <div class="flex items-center gap-3">
+                <h3 class="text-base font-semibold text-ink-900">{{ alert.title }}</h3>
+                <span class="rounded-full bg-white px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] {% if alert.severity == 'urgent' %}text-red-700{% elif alert.severity == 'warning' %}text-accent-700{% else %}text-brand-700{% endif %}">
+                  {{ alert.severity_label }}
+                </span>
+              </div>
+              <p class="mt-2 text-sm leading-6 text-stone-700">{{ alert.description }}</p>
+            </div>
+            <div class="flex shrink-0 flex-wrap gap-2">
+              <a href="{{ alert.action_url }}" class="rounded-2xl border border-stone-300 bg-white px-4 py-3 text-sm font-semibold text-stone-700 transition hover:border-brand-500 hover:text-brand-700">
+                {{ alert.action_label }}
+              </a>
+              <form method="post" action="{{ alert.ack_url }}" data-alert-ack-form>
+                {% csrf_token %}
+                <input type="hidden" name="alert_key" value="{{ alert.key }}">
+                <input type="hidden" name="fingerprint" value="{{ alert.fingerprint }}">
+                <button type="submit" class="rounded-2xl border border-stone-300 bg-white px-4 py-3 text-sm font-semibold text-stone-700 transition hover:border-brand-500 hover:text-brand-700">
+                  Скрыть до изменения
+                </button>
+              </form>
+            </div>
+          </div>
+        </article>
+      {% empty %}
+        <p class="rounded-3xl border border-dashed border-stone-300 px-4 py-5 text-sm text-stone-600">
+          Активных сигналов сейчас нет.
+        </p>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
+    <h2 class="text-2xl font-semibold text-ink-900">Скрытые до изменения</h2>
+    <div class="mt-5 space-y-3">
+      {% for alert in hidden_current_alerts %}
+        <article class="rounded-3xl border border-stone-200/70 bg-stone-50/80 p-4">
+          <div class="flex items-center justify-between gap-3">
+            <h3 class="text-base font-semibold text-ink-900">{{ alert.title }}</h3>
+            <span class="rounded-full bg-white px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-stone-500">
+              скрыт
+            </span>
+          </div>
+          <p class="mt-2 text-sm leading-6 text-stone-700">{{ alert.description }}</p>
+          <p class="mt-2 text-xs text-stone-500">Сигнал не вернется, пока изменится его текущее состояние.</p>
+        </article>
+      {% empty %}
+        <p class="rounded-3xl border border-dashed border-stone-300 px-4 py-5 text-sm text-stone-600">
+          Нет скрытых сигналов, которые все еще остаются актуальными.
+        </p>
+      {% endfor %}
+    </div>
+  </section>
+</section>

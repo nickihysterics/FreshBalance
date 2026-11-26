@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Frontend Live Test{% endblock %}
+
+{% block extra_head %}
+  <link rel="stylesheet" href="{% static 'core/frontend-test.css' %}">
+{% endblock %}
+
+{% block body_class %}min-h-screen bg-gradient-to-br from-brand-50 via-white to-slate-100 text-slate-900{% endblock %}
+
+{% block content %}
+  <main class="frontend-test-shell mx-auto flex min-h-screen w-full max-w-5xl items-center px-6 py-16">
+    <section class="w-full rounded-[2rem] border border-slate-200 bg-white/90 p-8 shadow-2xl shadow-slate-900/10 backdrop-blur md:p-12">
+      <p class="text-sm font-semibold uppercase tracking-[0.28em] text-brand-700">
+        Frontend Live Test
+      </p>
+      <h1 class="mt-4 text-4xl font-black tracking-tight text-slate-950 md:text-5xl">
+        {{ project_name }}
+      </h1>
+      <p class="mt-4 max-w-3xl text-lg text-slate-600">
+        Отдельная страница для проверки Tailwind, HTML и JS в режиме
+        <code class="rounded-full bg-slate-100 px-3 py-1 text-sm font-semibold text-slate-700">{{ environment }}</code>.
+      </p>
+
+      <section class="mt-10 rounded-[1.75rem] border border-slate-200 bg-slate-50 p-6 transition duration-150" data-live-card>
+        <label class="block" for="live-text">
+          <span class="mb-3 block text-sm font-semibold uppercase tracking-[0.2em] text-slate-500">
+            Текст для превью
+          </span>
+          <input id="live-text" class="w-full rounded-2xl border border-slate-300 bg-white px-4 py-3 text-base outline-none transition focus:border-brand-500 focus:ring-4 focus:ring-brand-100" type="text" placeholder="Введите что-нибудь" data-live-input>
+        </label>
+
+        <p class="mt-5 text-base text-slate-600">
+          Предпросмотр:
+          <strong class="font-bold text-brand-700" data-live-preview>пока пусто</strong>
+        </p>
+
+        <div class="mt-6 flex flex-wrap gap-3">
+          <button type="button" class="rounded-full bg-slate-950 px-5 py-3 text-sm font-semibold text-white transition hover:bg-brand-700" data-counter-button>
+            Нажатий: <span data-counter-value>0</span>
+          </button>
+          <button type="button" class="rounded-full border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition hover:border-brand-500 hover:text-brand-700" data-theme-button>
+            Переключить тему карточки
+          </button>
+        </div>
+      </section>
+    </section>
+  </main>
+{% endblock %}
+
+{% block extra_js %}
+  <script src="{% static 'core/frontend-test.js' %}"></script>
+{% endblock %}

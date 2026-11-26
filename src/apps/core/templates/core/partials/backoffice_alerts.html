@@ -1,0 +1,56 @@
+<section class="rounded-[2rem] border border-white/60 bg-white/80 p-5 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
+  <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+    <div>
+      <p class="text-xs uppercase tracking-[0.24em] text-brand-700">System Watch</p>
+      <h2 class="mt-2 text-2xl font-semibold text-ink-900">Системные уведомления</h2>
+      <p class="mt-2 text-sm text-stone-600">
+        {% if backoffice_alerts_has_items %}
+          Активных сигналов: {{ backoffice_alerts_count }}. Обновлено {{ backoffice_alerts_generated_at|date:"d.m.Y H:i" }}.
+        {% else %}
+          Критических сигналов сейчас нет. Обновлено {{ backoffice_alerts_generated_at|date:"d.m.Y H:i" }}.
+        {% endif %}
+      </p>
+    </div>
+    <div class="rounded-full border border-stone-300 bg-white px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-stone-600">
+      {% if backoffice_alerts_has_items %}{{ backoffice_alerts_count }} alert{% if backoffice_alerts_count != 1 %}s{% endif %}{% else %}stable{% endif %}
+    </div>
+  </div>
+
+  <div class="mt-5 space-y-3">
+    {% for alert in backoffice_alerts %}
+      <article class="rounded-3xl border p-4 {% if alert.severity == 'urgent' %}border-red-300/40 bg-red-50/80{% elif alert.severity == 'warning' %}border-accent-500/20 bg-accent-500/10{% else %}border-brand-500/20 bg-brand-50/70{% endif %}">
+        <div class="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+          <div>
+            <div class="flex items-center gap-3">
+              <h3 class="text-base font-semibold text-ink-900">{{ alert.title }}</h3>
+              <span class="rounded-full bg-white px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] {% if alert.severity == 'urgent' %}text-red-700{% elif alert.severity == 'warning' %}text-accent-700{% else %}text-brand-700{% endif %}">
+                {{ alert.severity_label }}
+              </span>
+            </div>
+            <p class="mt-2 text-sm leading-6 text-stone-700">{{ alert.description }}</p>
+          </div>
+          <div class="flex shrink-0 flex-wrap gap-2">
+            <a href="{{ alert.action_url }}" class="rounded-2xl border border-stone-300 bg-white px-4 py-3 text-sm font-semibold text-stone-700 transition hover:border-brand-500 hover:text-brand-700">
+              {{ alert.action_label }}
+            </a>
+            <form method="post" action="{{ alert.ack_url }}" data-alert-ack-form>
+              {% csrf_token %}
+              <input type="hidden" name="alert_key" value="{{ alert.key }}">
+              <input type="hidden" name="fingerprint" value="{{ alert.fingerprint }}">
+              <button type="submit" class="rounded-2xl border border-stone-300 bg-white px-4 py-3 text-sm font-semibold text-stone-700 transition hover:border-brand-500 hover:text-brand-700">
+                Скрыть до изменения
+              </button>
+            </form>
+          </div>
+        </div>
+      </article>
+    {% empty %}
+      <article class="rounded-3xl border border-brand-500/20 bg-brand-50/70 p-4">
+        <h3 class="text-base font-semibold text-ink-900">Все под контролем</h3>
+        <p class="mt-2 text-sm leading-6 text-stone-700">
+          Просроченных партий, критических остатков и проблемных закрытий смен не обнаружено.
+        </p>
+      </article>
+    {% endfor %}
+  </div>
+</section>

@@ -1,0 +1,343 @@
+{% extends "base.html" %}
+
+{% block title %}FreshBalance | Меню и заказ{% endblock %}
+
+{% block body_class %}min-h-screen bg-[radial-gradient(circle_at_top_left,_rgba(31,143,87,0.18),_transparent_28%),linear-gradient(180deg,_#f8f3eb_0%,_#f2ebdf_100%)] text-ink-900{% endblock %}
+
+{% block content %}
+<div class="w-full px-2 py-6 sm:px-3 lg:px-4">
+  <header class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_20px_60px_rgba(76,62,45,0.12)] backdrop-blur xl:p-8">
+    <div class="flex flex-col gap-4 border-b border-stone-200/70 pb-5 sm:flex-row sm:items-center sm:justify-between">
+      <div>
+        <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Public storefront</p>
+        <p class="mt-1 text-sm text-stone-700">Меню для гостей и вход сотрудников в внутренний контур.</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-3">
+        {% if request.user.is_authenticated %}
+          <div class="rounded-full border border-stone-300 bg-white px-4 py-2 text-sm text-stone-700">
+            {{ request.user.get_username }}{% if current_role_label %} • {{ current_role_label }}{% endif %}
+          </div>
+          <a class="inline-flex rounded-full bg-ink-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-black" href="{{ staff_portal_url }}">
+            Рабочее место
+          </a>
+          <form method="post" action="{% url 'staff_logout' %}">
+            {% csrf_token %}
+            <button type="submit" class="inline-flex rounded-full border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-stone-700 transition hover:border-brand-500 hover:text-brand-700">
+              Выйти
+            </button>
+          </form>
+        {% else %}
+          <a class="inline-flex rounded-full bg-ink-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-black" href="{% url 'staff_login' %}">
+            Вход сотрудника
+          </a>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="flex flex-col gap-8 xl:flex-row xl:items-start xl:justify-between">
+      <div class="max-w-3xl">
+        <p class="inline-flex rounded-full bg-brand-100 px-4 py-1 text-xs font-semibold uppercase tracking-[0.24em] text-brand-700">
+          ИС фитнес-кафе
+        </p>
+        <h1 class="mt-4 font-serif text-4xl leading-tight text-ink-900 sm:text-5xl">
+          FreshBalance объединяет меню, техкарты, склад и автоматический стоп-лист.
+        </h1>
+        <p class="mt-4 max-w-2xl text-sm leading-7 text-stone-700 sm:text-base">
+          Публичная витрина показывает меню и принимает заказы, а внутренняя часть готова к развитию в полноценный backoffice для директора, управляющего, менеджера, бариста и официанта.
+        </p>
+      </div>
+      <div class="grid w-full gap-3 sm:grid-cols-2 xl:max-w-md">
+        <div class="rounded-3xl bg-ink-900 p-5 text-white">
+          <p class="text-xs uppercase tracking-[0.24em] text-brand-100/80">Доступно в меню</p>
+          <p class="mt-3 text-3xl font-semibold">{{ available_items_count }}</p>
+          <p class="mt-2 text-sm text-brand-100/80">позиций доступны к заказу прямо сейчас</p>
+        </div>
+        <div class="rounded-3xl bg-white p-5 shadow-inner">
+          <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Стоп-лист</p>
+          <p class="mt-3 text-3xl font-semibold text-accent-700">{{ stop_list_count }}</p>
+          <p class="mt-2 text-sm text-stone-600">позиций автоматически скрываются при нехватке ингредиентов</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="mt-8 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+      {% for module in modules %}
+        <article class="rounded-3xl border border-stone-200/70 bg-stone-50/80 p-5">
+          <h2 class="text-lg font-semibold text-ink-900">{{ module.title }}</h2>
+          <p class="mt-2 text-sm leading-6 text-stone-700">{{ module.text }}</p>
+        </article>
+      {% endfor %}
+    </div>
+  </header>
+
+  <section class="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-5">
+    <article class="rounded-3xl border border-white/50 bg-white/75 p-5 shadow-[0_12px_36px_rgba(76,62,45,0.08)]">
+      <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Ингредиенты</p>
+      <p class="mt-3 text-3xl font-semibold">{{ ingredients_count }}</p>
+    </article>
+    <article class="rounded-3xl border border-white/50 bg-white/75 p-5 shadow-[0_12px_36px_rgba(76,62,45,0.08)]">
+      <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Заказы</p>
+      <p class="mt-3 text-3xl font-semibold">{{ orders_count }}</p>
+    </article>
+    <article class="rounded-3xl border border-white/50 bg-white/75 p-5 shadow-[0_12px_36px_rgba(76,62,45,0.08)]">
+      <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Партии скоро истекут</p>
+      <p class="mt-3 text-3xl font-semibold">{{ expiring_batches_count }}</p>
+    </article>
+    <article class="rounded-3xl border border-white/50 bg-white/75 p-5 shadow-[0_12px_36px_rgba(76,62,45,0.08)]">
+      <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Среда</p>
+      <p class="mt-3 text-lg font-semibold">{{ environment }}</p>
+    </article>
+    <article class="rounded-3xl border border-ink-900/10 bg-brand-500 p-5 text-white shadow-[0_12px_36px_rgba(31,143,87,0.24)]">
+      <p class="text-xs uppercase tracking-[0.24em] text-white/70">Навигация</p>
+      <div class="mt-3 space-y-2 text-sm">
+        {% if request.user.is_superuser %}
+          <a class="block font-semibold text-white hover:text-white/80" href="/admin/">Admin</a>
+        {% endif %}
+        <a class="block font-semibold text-white hover:text-white/80" href="{{ staff_portal_url }}">Рабочее место</a>
+      </div>
+    </article>
+  </section>
+
+  <section class="mt-6 grid gap-6 xl:grid-cols-[1.55fr_0.95fr]">
+    <div class="space-y-6">
+      {% if messages %}
+        {% for message in messages %}
+          <div class="rounded-3xl border border-brand-500/20 bg-brand-50 px-5 py-4 text-sm text-brand-700">
+            {{ message }}
+          </div>
+        {% endfor %}
+      {% endif %}
+
+      {% if success_order %}
+        <section class="rounded-[2rem] border border-brand-500/20 bg-white/90 p-6 shadow-[0_20px_50px_rgba(31,143,87,0.12)]">
+          <div class="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+            <div>
+              <p class="text-xs uppercase tracking-[0.24em] text-brand-700">Заказ принят</p>
+              <h2 class="mt-3 text-2xl font-semibold text-ink-900">{{ success_order.order_number }}</h2>
+              <p class="mt-2 text-sm text-stone-700">
+                Имитация оплаты выполнена. Статус: {{ success_order.get_status_display }}.
+              </p>
+            </div>
+            <div class="rounded-3xl bg-stone-50 px-5 py-4 text-sm text-stone-700">
+              <p>Клиент: {{ success_order.customer_name }}</p>
+              <p>Сумма: {{ success_order.total_amount }} ₽</p>
+            </div>
+          </div>
+          <div class="mt-5 grid gap-3 md:grid-cols-2">
+            {% for item in success_order.items.all %}
+              <div class="rounded-3xl border border-stone-200/70 bg-stone-50/80 px-4 py-3 text-sm text-stone-700">
+                <span class="font-semibold text-ink-900">{{ item.menu_item_name }}</span>
+                <span class="ml-2">x {{ item.quantity }}</span>
+                <span class="ml-2 text-stone-500">= {{ item.line_total }} ₽</span>
+              </div>
+            {% endfor %}
+          </div>
+          <div class="mt-5 flex flex-wrap gap-3">
+            <a href="{{ success_order_links.status_short_path }}" class="rounded-2xl border border-stone-300 bg-white px-4 py-3 text-sm font-semibold uppercase tracking-[0.12em] text-stone-700 transition hover:border-brand-500 hover:text-brand-700">
+              Статус заказа
+            </a>
+            {% if success_order.latest_successful_charge %}
+              <a href="{{ success_order_links.receipt_short_path }}" target="_blank" rel="noreferrer" class="rounded-2xl border border-stone-300 bg-white px-4 py-3 text-sm font-semibold uppercase tracking-[0.12em] text-stone-700 transition hover:border-brand-500 hover:text-brand-700">
+                Чек оплаты
+              </a>
+            {% endif %}
+          </div>
+          {% if success_order_links %}
+            <div class="mt-5 grid gap-4 md:grid-cols-2">
+              <article class="rounded-3xl border border-stone-200/70 bg-stone-50/80 p-4">
+                <p class="text-xs uppercase tracking-[0.12em] text-stone-500">Короткая ссылка на статус</p>
+                <a href="{{ success_order_links.status_short_path }}" class="mt-3 block text-sm font-semibold text-brand-700 break-all hover:text-brand-900">
+                  {{ success_order_links.status_short_path }}
+                </a>
+                <div class="mt-4 w-36 rounded-2xl bg-white p-2 shadow-sm">
+                  {{ success_order_links.status_qr_svg|safe }}
+                </div>
+              </article>
+              {% if success_order_links.receipt_short_path %}
+                <article class="rounded-3xl border border-stone-200/70 bg-stone-50/80 p-4">
+                  <p class="text-xs uppercase tracking-[0.12em] text-stone-500">Короткая ссылка на чек</p>
+                  <a href="{{ success_order_links.receipt_short_path }}" target="_blank" rel="noreferrer" class="mt-3 block text-sm font-semibold text-brand-700 break-all hover:text-brand-900">
+                    {{ success_order_links.receipt_short_path }}
+                  </a>
+                  <div class="mt-4 w-36 rounded-2xl bg-white p-2 shadow-sm">
+                    {{ success_order_links.receipt_qr_svg|safe }}
+                  </div>
+                </article>
+              {% endif %}
+            </div>
+          {% endif %}
+        </section>
+      {% endif %}
+
+      <section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Публичная витрина</p>
+            <h2 class="mt-2 text-2xl font-semibold text-ink-900">Меню с автоматической доступностью</h2>
+          </div>
+          <p class="max-w-md text-sm leading-6 text-stone-600">
+            Ккал и БЖУ считаются по техкарте. Если ингредиента не хватает или срок годности истек, позиция автоматически попадает в стоп-лист.
+          </p>
+        </div>
+
+        <div class="mt-6 space-y-6">
+          {% for category in categories %}
+            <section>
+              <div class="flex items-center justify-between gap-4">
+                <h3 class="text-xl font-semibold text-ink-900">{{ category.name }}</h3>
+                <span class="rounded-full bg-stone-100 px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em] text-stone-500">
+                  {{ category.public_items|length }} позиций
+                </span>
+              </div>
+              {% if category.description %}
+                <p class="mt-2 text-sm text-stone-600">{{ category.description }}</p>
+              {% endif %}
+
+              <div class="mt-4 grid gap-4 lg:grid-cols-2">
+                {% for item in category.public_items %}
+                  <article class="rounded-[1.75rem] border {% if item.is_on_stop_list %}border-accent-500/30 bg-accent-500/10{% else %}border-stone-200/70 bg-stone-50/70{% endif %} p-5">
+                    <div class="flex items-start justify-between gap-4">
+                      <div>
+                        <h4 class="text-lg font-semibold text-ink-900">{{ item.name }}</h4>
+                        <p class="mt-2 text-sm leading-6 text-stone-700">{{ item.description|default:"Функциональная позиция для активного гостя." }}</p>
+                      </div>
+                      <div class="shrink-0 rounded-2xl px-3 py-2 text-sm font-semibold {% if item.is_on_stop_list %}bg-accent-500/15 text-accent-700{% else %}bg-brand-100 text-brand-700{% endif %}">
+                        {% if item.is_on_stop_list %}Стоп-лист{% else %}Доступно{% endif %}
+                      </div>
+                    </div>
+                    <div class="mt-4 flex flex-wrap gap-2 text-xs font-semibold uppercase tracking-[0.12em] text-stone-500">
+                      <span class="rounded-full bg-white px-3 py-2">{{ item.calories|floatformat:0 }} ккал</span>
+                      <span class="rounded-full bg-white px-3 py-2">Б {{ item.proteins|floatformat:1 }}</span>
+                      <span class="rounded-full bg-white px-3 py-2">Ж {{ item.fats|floatformat:1 }}</span>
+                      <span class="rounded-full bg-white px-3 py-2">У {{ item.carbs|floatformat:1 }}</span>
+                      <span class="rounded-full bg-white px-3 py-2">{{ item.output_weight|floatformat:0 }} г/мл</span>
+                    </div>
+                    <div class="mt-4 flex items-center justify-between gap-3">
+                      <div>
+                        <p class="text-2xl font-semibold text-ink-900">{{ item.price }} ₽</p>
+                        <p class="text-xs text-stone-500">Потенциально доступно {{ item.available_portions|floatformat:0 }} порц.</p>
+                      </div>
+                      <label class="w-28">
+                        <span class="mb-2 block text-xs font-semibold uppercase tracking-[0.12em] text-stone-500">В заказ</span>
+                        <input
+                          type="number"
+                          min="0"
+                          name="item_{{ item.pk }}"
+                          value="{{ item.selected_quantity }}"
+                          class="w-full rounded-2xl border border-stone-300/70 bg-white px-4 py-3 text-sm outline-none transition focus:border-brand-500"
+                          form="public-order-form"
+                          {% if item.is_on_stop_list %}disabled{% endif %}
+                        >
+                      </label>
+                    </div>
+                  </article>
+                {% empty %}
+                  <p class="rounded-3xl border border-dashed border-stone-300 p-5 text-sm text-stone-600">
+                    Пока нет опубликованных позиций.
+                  </p>
+                {% endfor %}
+              </div>
+            </section>
+          {% empty %}
+            <p class="rounded-3xl border border-dashed border-stone-300 p-6 text-sm text-stone-600">
+              Меню пока не заполнено. Добавьте категории, позиции и техкарты в админке.
+            </p>
+          {% endfor %}
+        </div>
+      </section>
+    </div>
+
+    <aside class="space-y-6">
+      <section class="rounded-[2rem] border border-ink-900/10 bg-ink-900 p-6 text-white shadow-[0_20px_60px_rgba(29,42,34,0.25)]">
+        <p class="text-xs uppercase tracking-[0.24em] text-brand-100/80">Оформление заказа</p>
+        <h2 class="mt-3 text-2xl font-semibold">Фейковая оплата и номер заказа</h2>
+        <p class="mt-3 text-sm leading-6 text-brand-100/80">
+          Здесь клиент видит только меню, заполняет корзину, “оплачивает” заказ и получает номер для выдачи.
+        </p>
+
+        <form id="public-order-form" method="post" class="mt-6 space-y-4">
+          {% csrf_token %}
+          <div>
+            <label class="mb-2 block text-xs font-semibold uppercase tracking-[0.12em] text-brand-100/70">{{ form.customer_name.label }}</label>
+            {{ form.customer_name }}
+          </div>
+          <div>
+            <label class="mb-2 block text-xs font-semibold uppercase tracking-[0.12em] text-brand-100/70">{{ form.phone.label }}</label>
+            {{ form.phone }}
+          </div>
+          <div>
+            <label class="mb-2 block text-xs font-semibold uppercase tracking-[0.12em] text-brand-100/70">{{ form.comment.label }}</label>
+            {{ form.comment }}
+          </div>
+
+          {% if form.non_field_errors %}
+            <div class="rounded-3xl border border-red-300/30 bg-red-500/10 px-4 py-3 text-sm text-red-100">
+              {% for error in form.non_field_errors %}
+                <p>{{ error }}</p>
+              {% endfor %}
+            </div>
+          {% endif %}
+
+          <button
+            type="submit"
+            class="w-full rounded-2xl bg-accent-500 px-5 py-4 text-sm font-semibold uppercase tracking-[0.12em] text-ink-900 transition hover:bg-[#f0aa48]"
+          >
+            Оплатить и получить номер
+          </button>
+        </form>
+
+        <p class="mt-3 text-xs leading-5 text-brand-100/60">
+          Для MVP оплата имитируется. После подтверждения создается заказ и автоматически списываются ингредиенты по техкарте.
+        </p>
+      </section>
+
+      <section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
+        <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Проверка заказа</p>
+        <h2 class="mt-3 text-2xl font-semibold text-ink-900">Статус по номеру</h2>
+        <p class="mt-3 text-sm leading-6 text-stone-700">
+          Введите номер, который получили после оплаты, чтобы открыть статус заказа и клиентский чек.
+        </p>
+        <form method="get" action="{% url 'public_order_status' %}" class="mt-5 space-y-3">
+          <input
+            type="text"
+            name="number"
+            placeholder="Например, FB-260420-ABC123"
+            class="w-full rounded-2xl border border-stone-300/70 bg-white px-4 py-3 text-sm text-ink-900 shadow-sm outline-none transition focus:border-brand-500"
+          >
+          <button type="submit" class="w-full rounded-2xl border border-stone-300 bg-white px-5 py-4 text-sm font-semibold uppercase tracking-[0.12em] text-stone-700 transition hover:border-brand-500 hover:text-brand-700">
+            Открыть статус заказа
+          </button>
+        </form>
+      </section>
+
+      <section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
+        <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Роли в системе</p>
+        <div class="mt-4 space-y-4">
+          {% for role in roles %}
+            <article class="rounded-3xl border border-stone-200/70 bg-stone-50/80 p-4">
+              <h3 class="text-lg font-semibold text-ink-900">{{ role.name }}</h3>
+              <p class="mt-2 text-sm leading-6 text-stone-700">{{ role.focus }}</p>
+            </article>
+          {% endfor %}
+        </div>
+      </section>
+
+      <section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
+        <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Текущий стоп-лист</p>
+        <div class="mt-4 space-y-3">
+          {% for item in stop_list_items %}
+            <div class="rounded-3xl border border-accent-500/20 bg-accent-500/10 px-4 py-3 text-sm text-stone-700">
+              <span class="font-semibold text-ink-900">{{ item.name }}</span>
+              <span class="ml-2 text-accent-700">недоступно</span>
+            </div>
+          {% empty %}
+            <p class="rounded-3xl border border-dashed border-stone-300 px-4 py-5 text-sm text-stone-600">
+              Сейчас стоп-лист пуст, все опубликованные позиции доступны.
+            </p>
+          {% endfor %}
+        </div>
+      </section>
+    </aside>
+  </section>
+</div>
+{% endblock %}

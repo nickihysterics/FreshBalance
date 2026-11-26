@@ -1,0 +1,277 @@
+{% extends "core/backoffice_base.html" %}
+
+{% block title %}FreshBalance | Центр уведомлений{% endblock %}
+{% block backoffice_heading %}Центр уведомлений{% endblock %}
+{% block backoffice_intro %}
+  Единая точка для активных сигналов, скрытых до изменения уведомлений и истории квитирования. Здесь видно, какие проблемы уже были подтверждены и какие сигналы возвращаются повторно.
+{% endblock %}
+
+{% block backoffice_content %}
+<div data-backoffice-live-root data-live-url="{{ backoffice_notifications_live_url }}" data-ws-path="{{ backoffice_notifications_ws_path }}">
+  <section class="mt-6 rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
+    <div class="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
+      <div>
+        <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Фильтры и выгрузка</p>
+        <h2 class="mt-2 text-2xl font-semibold text-ink-900">Поиск по активным, скрытым и историческим сигналам</h2>
+        <p class="mt-2 max-w-2xl text-sm leading-6 text-stone-600">
+          Фильтры применяются к центру уведомлений и к экспорту текущей выборки, чтобы можно было быстро собрать отдельный срез для менеджера или директора.
+        </p>
+      </div>
+      <form method="get" class="grid gap-4 md:grid-cols-2 xl:min-w-[980px] xl:grid-cols-[1.4fr_0.9fr_0.9fr_auto]">
+        {% for field in notification_filter_form %}
+          <div>
+            <label class="mb-2 block text-xs font-semibold uppercase tracking-[0.12em] text-stone-500" for="{{ field.id_for_label }}">
+              {{ field.label }}
+            </label>
+            {{ field }}
+            {% if field.errors %}
+              <div class="mt-2 text-sm text-red-600">
+                {% for error in field.errors %}
+                  <p>{{ error }}</p>
+                {% endfor %}
+              </div>
+            {% endif %}
+          </div>
+        {% endfor %}
+
+        <div class="self-end flex flex-wrap gap-2">
+          <button type="submit" class="rounded-2xl bg-brand-500 px-5 py-3 text-sm font-semibold uppercase tracking-[0.12em] text-white transition hover:bg-brand-700">
+            Обновить
+          </button>
+          <button type="submit" name="export" value="csv" class="rounded-2xl border border-stone-300 bg-white px-5 py-3 text-sm font-semibold uppercase tracking-[0.12em] text-stone-700 transition hover:border-brand-500 hover:text-brand-700">
+            CSV
+          </button>
+          <button type="submit" name="export" value="xlsx" class="rounded-2xl border border-stone-300 bg-white px-5 py-3 text-sm font-semibold uppercase tracking-[0.12em] text-stone-700 transition hover:border-brand-500 hover:text-brand-700">
+            XLSX
+          </button>
+          <span data-live-status class="rounded-full border border-brand-500/20 bg-brand-50 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-brand-700">
+            live sync
+          </span>
+        </div>
+      </form>
+    </div>
+
+    {% if notification_filter_form.non_field_errors %}
+      <div class="mt-4 rounded-3xl border border-red-300/40 bg-red-50 px-4 py-3 text-sm text-red-700">
+        {% for error in notification_filter_form.non_field_errors %}
+          <p>{{ error }}</p>
+        {% endfor %}
+      </div>
+    {% endif %}
+
+    {% if notification_filters.is_active %}
+      <div class="mt-4 flex flex-wrap gap-2">
+        {% if notification_filters.query %}
+          <span class="rounded-full border border-brand-500/20 bg-brand-50 px-3 py-2 text-xs font-semibold uppercase tracking-[0.12em] text-brand-700">
+            поиск: {{ notification_filters.query }}
+          </span>
+        {% endif %}
+        {% if notification_filters.severity %}
+          <span class="rounded-full border border-accent-500/20 bg-accent-500/10 px-3 py-2 text-xs font-semibold uppercase tracking-[0.12em] text-accent-700">
+            срочность: {{ notification_filters.severity_label }}
+          </span>
+        {% endif %}
+        {% if notification_filters.history_state %}
+          <span class="rounded-full border border-stone-300 bg-white px-3 py-2 text-xs font-semibold uppercase tracking-[0.12em] text-stone-600">
+            история: {{ notification_filters.history_state_label }}
+          </span>
+        {% endif %}
+        <a href="{% url 'backoffice_notifications' %}" class="rounded-full border border-stone-300 bg-white px-3 py-2 text-xs font-semibold uppercase tracking-[0.12em] text-stone-600 transition hover:border-brand-500 hover:text-brand-700">
+          Сбросить
+        </a>
+      </div>
+    {% endif %}
+
+    <div class="mt-6 grid gap-6 xl:grid-cols-[1.15fr_0.85fr]">
+      <section class="rounded-[2rem] border border-stone-200/70 bg-stone-50/80 p-5">
+        <div class="flex items-center justify-between gap-3">
+          <div>
+            <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Быстрые пресеты</p>
+            <h3 class="mt-2 text-lg font-semibold text-ink-900">Сохраненные выборки</h3>
+          </div>
+          <span class="rounded-full border border-stone-300 bg-white px-3 py-2 text-xs font-semibold uppercase tracking-[0.12em] text-stone-600">
+            {{ notification_presets|length }} шт.
+          </span>
+        </div>
+
+        <div class="mt-4 flex flex-wrap gap-3">
+          {% for preset in notification_presets %}
+            <div class="flex items-center gap-2 rounded-3xl border px-3 py-3 {% if preset.is_active %}border-ink-900 bg-ink-900 text-white{% else %}border-stone-200 bg-white text-ink-900{% endif %}">
+              <a href="{{ preset.url }}" class="text-sm font-semibold {% if preset.is_active %}text-white{% else %}text-ink-900 hover:text-brand-700{% endif %}">
+                {{ preset.name }}
+              </a>
+              <form method="post" action="{% url 'backoffice_notification_preset_delete' preset.id %}">
+                {% csrf_token %}
+                <input type="hidden" name="query" value="{{ notification_filters.query }}">
+                <input type="hidden" name="severity" value="{{ notification_filters.severity }}">
+                <input type="hidden" name="history_state" value="{{ notification_filters.history_state }}">
+                <button type="submit" class="rounded-full border px-2 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] {% if preset.is_active %}border-white/20 bg-white/10 text-white{% else %}border-stone-300 bg-white text-stone-500 hover:border-red-300 hover:text-red-600{% endif %}">
+                  Удалить
+                </button>
+              </form>
+            </div>
+          {% empty %}
+            <p class="text-sm leading-6 text-stone-600">
+              Пока нет сохраненных пресетов. Зафиксируй полезную комбинацию поиска и фильтров, чтобы открывать ее в один клик.
+            </p>
+          {% endfor %}
+        </div>
+      </section>
+
+      <section class="rounded-[2rem] border border-stone-200/70 bg-stone-50/80 p-5">
+        <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Сохранить текущий срез</p>
+        <h3 class="mt-2 text-lg font-semibold text-ink-900">Новый или обновленный пресет</h3>
+        <form method="post" action="{% url 'backoffice_notification_preset_save' %}" class="mt-4 space-y-4">
+          {% csrf_token %}
+          <div>
+            <label class="mb-2 block text-xs font-semibold uppercase tracking-[0.12em] text-stone-500" for="{{ notification_preset_form.name.id_for_label }}">
+              {{ notification_preset_form.name.label }}
+            </label>
+            {{ notification_preset_form.name }}
+          </div>
+          <input type="hidden" name="query" value="{{ notification_filters.query }}">
+          <input type="hidden" name="severity" value="{{ notification_filters.severity }}">
+          <input type="hidden" name="history_state" value="{{ notification_filters.history_state }}">
+          <p class="text-sm leading-6 text-stone-600">
+            {% if notification_filters.is_active %}
+              Пресет сохранит текущую комбинацию фильтров и может быть обновлен повторным сохранением под тем же именем.
+            {% else %}
+              Сначала выбери хотя бы один фильтр или строку поиска, затем сохрани пресет.
+            {% endif %}
+          </p>
+          <button type="submit" class="rounded-2xl bg-brand-500 px-5 py-3 text-sm font-semibold uppercase tracking-[0.12em] text-white transition hover:bg-brand-700">
+            Сохранить пресет
+          </button>
+        </form>
+      </section>
+    </div>
+  </section>
+
+  <div class="mt-6" data-notifications-summary>
+    {% include "core/partials/backoffice_notifications_summary.html" %}
+  </div>
+
+  <div class="mt-6" data-notifications-current>
+    {% include "core/partials/backoffice_notifications_current.html" %}
+  </div>
+
+  <div class="mt-6" data-notifications-history>
+    {% include "core/partials/backoffice_notifications_history.html" %}
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+  {{ block.super }}
+  <script>
+    (() => {
+      const root = document.querySelector("[data-backoffice-live-root]");
+      if (!root) return;
+
+      const liveUrl = root.dataset.liveUrl;
+      const wsPath = root.dataset.wsPath;
+      const statusNode = root.querySelector("[data-live-status]");
+      const fragmentTargets = {
+        summary: root.querySelector("[data-notifications-summary]"),
+        current: root.querySelector("[data-notifications-current]"),
+        history: root.querySelector("[data-notifications-history]"),
+      };
+      const protocol = window.location.protocol === "https:" ? "wss" : "ws";
+      const wsUrl = `${protocol}://${window.location.host}${wsPath}`;
+      let refreshInFlight = false;
+      let pollTimer = null;
+      let reconnectTimer = null;
+      let socket = null;
+      let intentionalClose = false;
+
+      function setStatus(text, theme = "brand") {
+        if (!statusNode) return;
+        const classNameByTheme = {
+          brand: "rounded-full border border-brand-500/20 bg-brand-50 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-brand-700",
+          muted: "rounded-full border border-stone-300 bg-white px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-stone-600",
+          warning: "rounded-full border border-accent-500/20 bg-accent-500/10 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-accent-700",
+        };
+        statusNode.className = classNameByTheme[theme] || classNameByTheme.brand;
+        statusNode.textContent = text;
+      }
+
+      async function refreshPanels() {
+        if (refreshInFlight || !liveUrl) return;
+        refreshInFlight = true;
+        setStatus("syncing", "muted");
+        try {
+          const response = await fetch(liveUrl, {
+            headers: { "X-Requested-With": "XMLHttpRequest" },
+            credentials: "same-origin",
+          });
+          if (!response.ok) throw new Error(`Live request failed with ${response.status}`);
+          const payload = await response.json();
+          if (!payload.ok || !payload.fragments) throw new Error("Live payload is invalid");
+          Object.entries(fragmentTargets).forEach(([key, target]) => {
+            if (target && typeof payload.fragments[key] === "string") {
+              target.innerHTML = payload.fragments[key];
+            }
+          });
+          setStatus("live sync", "brand");
+        } catch (error) {
+          setStatus("sync retry", "warning");
+        } finally {
+          refreshInFlight = false;
+        }
+      }
+
+      function ensurePolling() {
+        if (pollTimer) return;
+        pollTimer = window.setInterval(refreshPanels, 15000);
+      }
+
+      function scheduleReconnect() {
+        if (intentionalClose || reconnectTimer) return;
+        reconnectTimer = window.setTimeout(() => {
+          reconnectTimer = null;
+          startSocket();
+        }, 3000);
+      }
+
+      function startSocket() {
+        if (!wsPath || !window.WebSocket) {
+          ensurePolling();
+          return;
+        }
+        if (socket && (socket.readyState === window.WebSocket.OPEN || socket.readyState === window.WebSocket.CONNECTING)) {
+          return;
+        }
+        setStatus("live stream", "muted");
+        socket = new window.WebSocket(wsUrl);
+        socket.addEventListener("open", () => setStatus("live stream", "brand"));
+        socket.addEventListener("message", (event) => {
+          let message = null;
+          try {
+            message = JSON.parse(event.data);
+          } catch (error) {
+            return;
+          }
+          if (message.kind === "backoffice-refresh") {
+            refreshPanels();
+          }
+        });
+        socket.addEventListener("close", () => {
+          socket = null;
+          setStatus("fallback poll", "warning");
+          ensurePolling();
+          scheduleReconnect();
+        });
+        socket.addEventListener("error", () => setStatus("fallback poll", "warning"));
+      }
+
+      document.addEventListener("backoffice-alerts-updated", refreshPanels);
+
+      window.addEventListener("beforeunload", () => {
+        intentionalClose = true;
+        if (socket) socket.close();
+      });
+
+      startSocket();
+    })();
+  </script>
+{% endblock %}
