@@ -8,41 +8,41 @@
 
 {% block backoffice_content %}
 <div data-backoffice-live-root data-live-url="{{ backoffice_live_url }}" data-ws-path="{{ backoffice_live_ws_path }}">
-  <section class="mt-6 flex flex-wrap items-center gap-3">
-    <a href="{{ export_csv_url }}" class="rounded-2xl border border-stone-300 bg-white px-5 py-3 text-sm font-semibold uppercase tracking-[0.12em] text-stone-700 transition hover:border-brand-500 hover:text-brand-700">
+  <section class="cluster">
+    <a href="{{ export_csv_url }}" class="eyebrow positive">
       Экспорт CSV
     </a>
-    <a href="{{ export_xlsx_url }}" class="rounded-2xl border border-stone-300 bg-white px-5 py-3 text-sm font-semibold uppercase tracking-[0.12em] text-stone-700 transition hover:border-brand-500 hover:text-brand-700">
+    <a href="{{ export_xlsx_url }}" class="eyebrow positive">
       Экспорт XLSX
     </a>
-    <span data-live-status class="rounded-full border border-brand-500/20 bg-brand-50 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-brand-700">
+    <span data-live-status class="fine eyebrow positive tag">
       live sync
     </span>
   </section>
 
-  <div class="mt-6" data-order-metrics>
+  <div  data-order-metrics>
     {% include "core/partials/backoffice_order_metrics.html" %}
   </div>
 
-  <section class="mt-6 grid gap-6 xl:grid-cols-[1.25fr_0.75fr]">
-    <div class="space-y-6">
+  <section class="cards">
+    <div class="stack">
       <div data-order-success>
         {% include "core/partials/backoffice_order_success.html" %}
       </div>
 
-      <section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
-        <h2 class="text-2xl font-semibold text-ink-900">Меню для внутреннего заказа</h2>
-        <form method="post" class="mt-5 space-y-6">
+      <section class="sheet">
+        <h2 class="figure">Меню для внутреннего заказа</h2>
+        <form method="post" class="stack">
           {% csrf_token %}
 
-          <div class="grid gap-4 md:grid-cols-2">
+          <div class="cards">
             <div>
-              <label class="mb-2 block text-xs font-semibold uppercase tracking-[0.12em] text-stone-500" for="{{ form.customer_name.id_for_label }}">
+              <label class="fine eyebrow" for="{{ form.customer_name.id_for_label }}">
                 {{ form.customer_name.label }}
               </label>
               {{ form.customer_name }}
               {% if form.customer_name.errors %}
-                <div class="mt-2 text-sm text-red-600">
+                <div class="danger">
                   {% for error in form.customer_name.errors %}
                     <p>{{ error }}</p>
                   {% endfor %}
@@ -50,12 +50,12 @@
               {% endif %}
             </div>
             <div>
-              <label class="mb-2 block text-xs font-semibold uppercase tracking-[0.12em] text-stone-500" for="{{ form.phone.id_for_label }}">
+              <label class="fine eyebrow" for="{{ form.phone.id_for_label }}">
                 {{ form.phone.label }}
               </label>
               {{ form.phone }}
               {% if form.phone.errors %}
-                <div class="mt-2 text-sm text-red-600">
+                <div class="danger">
                   {% for error in form.phone.errors %}
                     <p>{{ error }}</p>
                   {% endfor %}
@@ -65,12 +65,12 @@
           </div>
 
           <div>
-            <label class="mb-2 block text-xs font-semibold uppercase tracking-[0.12em] text-stone-500" for="{{ form.comment.id_for_label }}">
+            <label class="fine eyebrow" for="{{ form.comment.id_for_label }}">
               {{ form.comment.label }}
             </label>
             {{ form.comment }}
             {% if form.comment.errors %}
-              <div class="mt-2 text-sm text-red-600">
+              <div class="danger">
                 {% for error in form.comment.errors %}
                   <p>{{ error }}</p>
                 {% endfor %}
@@ -78,79 +78,79 @@
             {% endif %}
           </div>
 
-          <label class="flex items-center gap-3 rounded-3xl border border-stone-200/70 bg-stone-50/80 px-4 py-3 text-sm text-stone-700">
+          <label class="cluster sheet">
             {{ form.mark_as_paid }}
             <span>{{ form.mark_as_paid.label }}</span>
           </label>
 
           <div>
-            <label class="mb-2 block text-xs font-semibold uppercase tracking-[0.12em] text-stone-500" for="{{ form.payment_method.id_for_label }}">
+            <label class="fine eyebrow" for="{{ form.payment_method.id_for_label }}">
               {{ form.payment_method.label }}
             </label>
             {{ form.payment_method }}
             {% if form.payment_method.errors %}
-              <div class="mt-2 text-sm text-red-600">
+              <div class="danger">
                 {% for error in form.payment_method.errors %}
                   <p>{{ error }}</p>
                 {% endfor %}
               </div>
             {% endif %}
-            <p class="mt-2 text-xs text-stone-500">
+            <p class="fine">
               Для отложенной оплаты способ можно будет выбрать позже при подтверждении заказа.
             </p>
           </div>
 
           {% if form.non_field_errors %}
-            <div class="rounded-3xl border border-red-300/40 bg-red-50 px-4 py-3 text-sm text-red-700">
+            <div class="danger">
               {% for error in form.non_field_errors %}
                 <p>{{ error }}</p>
               {% endfor %}
             </div>
           {% endif %}
 
-          <div class="space-y-6">
+          <div class="stack">
             {% for category in categories %}
               <section>
-                <div class="flex items-center justify-between gap-4">
-                  <h3 class="text-xl font-semibold text-ink-900">{{ category.name }}</h3>
-                  <span class="rounded-full bg-stone-100 px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em] text-stone-500">
+                <div class="cluster spread">
+                  <h3>{{ category.name }}</h3>
+                  <span class="fine eyebrow tag">
                     {{ category.public_items|length }} позиций
                   </span>
                 </div>
 
-                <div class="mt-4 grid gap-4 lg:grid-cols-2">
+                <div class="cards">
                   {% for item in category.public_items %}
-                    <article class="rounded-[1.75rem] border {% if item.is_on_stop_list %}border-accent-500/20 bg-accent-500/10{% else %}border-stone-200/70 bg-stone-50/70{% endif %} p-5">
-                      <div class="flex items-start justify-between gap-4">
+                    <article class="{% if item.is_on_stop_list %}  {% else %}  {% endif %}">
+                      <div class="cluster spread">
                         <div>
-                          <h4 class="text-lg font-semibold text-ink-900">{{ item.name }}</h4>
-                          <p class="mt-2 text-sm leading-6 text-stone-700">{{ item.description|default:"Функциональная позиция для заказа в зале." }}</p>
+                          <h4>{{ item.name }}</h4>
+                          <p>{{ item.description|default:"Функциональная позиция для заказа в зале." }}</p>
                         </div>
-                        <div class="rounded-2xl px-3 py-2 text-sm font-semibold {% if item.is_on_stop_list %}bg-accent-500/15 text-accent-700{% else %}bg-brand-100 text-brand-700{% endif %}">
+                        <div class="{% if item.is_on_stop_list %}  {% else %} positive {% endif %}">
                           {% if item.is_on_stop_list %}Стоп-лист{% else %}Доступно{% endif %}
                         </div>
                       </div>
 
-                      <div class="mt-4 flex flex-wrap gap-2 text-xs font-semibold uppercase tracking-[0.12em] text-stone-500">
-                        <span class="rounded-full bg-white px-3 py-2">{{ item.price }} ₽</span>
-                        <span class="rounded-full bg-white px-3 py-2">{{ item.calories|floatformat:0 }} ккал</span>
-                        <span class="rounded-full bg-white px-3 py-2">Порций {{ item.available_portions|floatformat:0 }}</span>
+                      <div class="cluster fine eyebrow">
+                        <span class="tag">{{ item.price }} ₽</span>
+                        <span class="tag">{{ item.calories|floatformat:0 }} ккал</span>
+                        <span class="tag">Порций {{ item.available_portions|floatformat:0 }}</span>
                       </div>
 
-                      <div class="mt-4 flex items-end justify-between gap-4">
-                        <div class="text-sm text-stone-600">
+                      <div class="cluster spread">
+                        <div>
                           <p>Б {{ item.proteins|floatformat:1 }} • Ж {{ item.fats|floatformat:1 }} • У {{ item.carbs|floatformat:1 }}</p>
                         </div>
-                        <label class="w-28">
-                          <span class="mb-2 block text-xs font-semibold uppercase tracking-[0.12em] text-stone-500">Кол-во</span>
+                        <label>
+                          <span class="fine eyebrow">Кол-во</span>
                           <input
                             type="number"
                             min="0"
                             name="item_{{ item.pk }}"
                             value="{{ item.selected_quantity }}"
-                            class="w-full rounded-2xl border border-stone-300/70 bg-white px-4 py-3 text-sm outline-none transition focus:border-brand-500"
+
                             {% if item.is_on_stop_list %}disabled{% endif %}
-                          >
+>
                         </label>
                       </div>
                     </article>
@@ -160,25 +160,25 @@
             {% endfor %}
           </div>
 
-          <button type="submit" class="w-full rounded-2xl bg-brand-500 px-5 py-4 text-sm font-semibold uppercase tracking-[0.12em] text-white transition hover:bg-brand-700">
+          <button type="submit" class="eyebrow">
             Создать заказ и передать в смену
           </button>
         </form>
       </section>
     </div>
 
-    <div class="space-y-6">
+    <div class="stack">
       <div data-order-recent>
         {% include "core/partials/backoffice_recent_orders.html" %}
       </div>
 
-      <section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
-        <h2 class="text-2xl font-semibold text-ink-900">Как работает поток</h2>
-        <div class="mt-5 space-y-3 text-sm leading-6 text-stone-700">
-          <p class="rounded-3xl border border-stone-200/70 bg-stone-50/80 px-4 py-3">1. Официант создает заказ из актуального меню.</p>
-          <p class="rounded-3xl border border-stone-200/70 bg-stone-50/80 px-4 py-3">2. Система проверяет техкарты и остатки по ингредиентам.</p>
-          <p class="rounded-3xl border border-stone-200/70 bg-stone-50/80 px-4 py-3">3. Ингредиенты списываются сразу после принятия заказа.</p>
-          <p class="rounded-3xl border border-stone-200/70 bg-stone-50/80 px-4 py-3">4. Бариста видит заказ на экране кухни и двигает его по статусам.</p>
+      <section class="sheet">
+        <h2 class="figure">Как работает поток</h2>
+        <div class="stack">
+          <p>1. Официант создает заказ из актуального меню.</p>
+          <p>2. Система проверяет техкарты и остатки по ингредиентам.</p>
+          <p>3. Ингредиенты списываются сразу после принятия заказа.</p>
+          <p>4. Бариста видит заказ на экране кухни и двигает его по статусам.</p>
         </div>
       </section>
     </div>
@@ -212,9 +212,9 @@
       function setStatus(text, theme = "brand") {
         if (!statusNode) return;
         const classNameByTheme = {
-          brand: "rounded-full border border-brand-500/20 bg-brand-50 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-brand-700",
-          muted: "rounded-full border border-stone-300 bg-white px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-stone-600",
-          warning: "rounded-full border border-accent-500/20 bg-accent-500/10 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-accent-700",
+          brand: "tag positive",
+          muted: "tag fine",
+          warning: "tag warning",
         };
         statusNode.className = classNameByTheme[theme] || classNameByTheme.brand;
         statusNode.textContent = text;

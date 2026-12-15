@@ -168,12 +168,12 @@
   </style>
 </head>
 <body>
-  <main class="page">
-    <section class="topbar">
+  <main>
+    <section>
       <div>
-        <p class="brand">{{ project_name }}</p>
+        <p>{{ project_name }}</p>
         <h1>{% if payload.is_refund %}Чек возврата{% else %}Чек оплаты{% endif %} {{ payment.number }}</h1>
-        <div class="meta">
+        <div>
           <p>Заказ: {{ order.order_number }} • {{ order.created_at|date:"d.m.Y H:i" }}</p>
           <p>Клиент: {{ order.customer_name }}{% if order.phone %} • {{ order.phone }}{% endif %}</p>
           <p>{{ payment.get_operation_type_display }} • {{ payment.get_status_display }} • {{ payment.get_payment_method_display }}</p>
@@ -190,56 +190,56 @@
         </div>
       </div>
 
-      <div class="print-actions">
-        <button class="button" type="button" onclick="window.print()">Печать</button>
-        <a class="button" href="{{ kitchen_ticket_url }}" target="_blank" rel="noreferrer">Кухонный талон</a>
+      <div>
+        <button  type="button" onclick="window.print()">Печать</button>
+        <a  href="{{ kitchen_ticket_url }}" target="_blank" rel="noreferrer">Кухонный талон</a>
         {% if payload.can_view_order_print %}
-          <a class="button" href="{% url 'backoffice_order_print' order.id %}" target="_blank" rel="noreferrer">Форма заказа</a>
+          <a  href="{% url 'backoffice_order_print' order.id %}" target="_blank" rel="noreferrer">Форма заказа</a>
         {% endif %}
       </div>
     </section>
 
-    <section class="grid">
-      <article class="panel">
-        <p class="metric-label">Операция</p>
-        <p class="metric-value">{{ payment.get_operation_type_display }}</p>
+    <section class="stack">
+      <article>
+        <p>Операция</p>
+        <p>{{ payment.get_operation_type_display }}</p>
       </article>
-      <article class="panel">
-        <p class="metric-label">Сумма</p>
-        <p class="metric-value">{% if payment.is_refund %}-{% endif %}{{ payment.amount }} ₽</p>
+      <article>
+        <p>Сумма</p>
+        <p>{% if payment.is_refund %}-{% endif %}{{ payment.amount }} ₽</p>
       </article>
-      <article class="panel">
-        <p class="metric-label">Позиции</p>
-        <p class="metric-value">{{ payload.items_count }} / {{ payload.total_quantity }}</p>
+      <article>
+        <p>Позиции</p>
+        <p>{{ payload.items_count }} / {{ payload.total_quantity }}</p>
       </article>
     </section>
 
-    <section class="section">
-      <h2 class="section-title">Реквизиты операции</h2>
-      <div class="details">
-        <article class="row">
-          <p class="row-label">Внешняя ссылка или чек</p>
-          <p class="row-value">{{ payment.external_reference|default:payment.number }}</p>
+    <section>
+      <h2>Реквизиты операции</h2>
+      <div>
+        <article>
+          <p>Внешняя ссылка или чек</p>
+          <p>{{ payment.external_reference|default:payment.number }}</p>
         </article>
-        <article class="row">
-          <p class="row-label">Статус заказа</p>
-          <p class="row-value">{{ order.get_status_display }} / {{ order.get_payment_status_display }}</p>
-          <p class="row-note">Сумма заказа: {{ order.total_amount }} ₽</p>
+        <article>
+          <p>Статус заказа</p>
+          <p>{{ order.get_status_display }} / {{ order.get_payment_status_display }}</p>
+          <p>Сумма заказа: {{ order.total_amount }} ₽</p>
           {% if payload.successful_charges_total > 0 %}
-            <p class="row-note">
+            <p>
               Внесено {{ payload.net_paid_total }} ₽
               {% if payload.remaining_payment_amount > 0 %} • осталось {{ payload.remaining_payment_amount }} ₽{% endif %}
             </p>
           {% endif %}
           {% if payload.has_split_payment %}
-            <p class="row-note">Заказ закрывается несколькими платежами.</p>
+            <p>Заказ закрывается несколькими платежами.</p>
           {% endif %}
         </article>
-        <article class="row">
-          <p class="row-label">Канал и способ</p>
-          <p class="row-value">{{ payload.provider_label }} / {{ payment.get_payment_method_display }}</p>
+        <article>
+          <p>Канал и способ</p>
+          <p>{{ payload.provider_label }} / {{ payment.get_payment_method_display }}</p>
           {% if payment.note %}
-            <p class="row-note">{{ payment.note }}</p>
+            <p>{{ payment.note }}</p>
           {% endif %}
         </article>
       </div>

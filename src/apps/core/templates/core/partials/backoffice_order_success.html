@@ -1,65 +1,65 @@
 {% if success_order %}
-  <section class="rounded-[2rem] border border-brand-500/20 bg-white/90 p-6 shadow-[0_20px_50px_rgba(31,143,87,0.12)]">
-    <div class="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+  <section class="sheet">
+    <div class="stack">
       <div>
-        <p class="text-xs uppercase tracking-[0.24em] text-brand-700">Заказ оформлен</p>
-        <h2 class="mt-3 text-2xl font-semibold text-ink-900">{{ success_order.order_number }}</h2>
-        <p class="mt-2 text-sm text-stone-700">
+        <p class="fine eyebrow positive">Заказ оформлен</p>
+        <h2 class="figure">{{ success_order.order_number }}</h2>
+        <p>
           Статус: {{ success_order.get_status_display }}, оплата: {{ success_order.get_payment_status_display }}.
         </p>
         {% if success_order.payment_method %}
-          <p class="mt-2 text-xs text-stone-500">Способ оплаты: {{ success_order.get_payment_method_display }}</p>
+          <p class="fine">Способ оплаты: {{ success_order.get_payment_method_display }}</p>
         {% endif %}
         {% if success_order.created_by %}
-          <p class="mt-2 text-xs text-stone-500">Принял сотрудник: {{ success_order.created_by.get_username }}</p>
+          <p class="fine">Принял сотрудник: {{ success_order.created_by.get_username }}</p>
         {% endif %}
         {% if success_order.has_partial_payment %}
-          <p class="mt-3 text-sm text-brand-700">
+          <p class="positive">
             Внесено {{ success_order.net_paid_total }} ₽ из {{ success_order.total_amount }} ₽, осталось {{ success_order.remaining_payment_amount }} ₽.
           </p>
         {% endif %}
         {% if success_order.can_capture_payment %}
-          <form method="post" action="{% url 'backoffice_order_payment' success_order.id %}" class="mt-4 grid gap-3 md:max-w-3xl md:grid-cols-[1fr_1fr_1fr_auto]">
+          <form method="post" action="{% url 'backoffice_order_payment' success_order.id %}" class="cards">
             {% csrf_token %}
             <input type="hidden" name="next" value="{% url 'backoffice_order_create' %}?order={{ success_order.order_number }}">
-            <select name="payment_method" class="rounded-2xl border border-stone-300 bg-white px-4 py-3 text-sm text-stone-700 outline-none transition focus:border-brand-500">
+            <select name="payment_method">
               {% for value, label in payment_method_choices %}
                 <option value="{{ value }}">{{ label }}</option>
               {% endfor %}
             </select>
-            <input type="number" name="amount" min="0.01" max="{{ success_order.remaining_payment_amount }}" step="0.01" value="{{ success_order.remaining_payment_amount }}" placeholder="Сумма" class="rounded-2xl border border-stone-300 bg-white px-4 py-3 text-sm text-stone-700 outline-none transition focus:border-brand-500">
-            <input type="text" name="external_reference" placeholder="Чек или ссылка" class="rounded-2xl border border-stone-300 bg-white px-4 py-3 text-sm text-stone-700 outline-none transition focus:border-brand-500">
-            <div class="flex flex-wrap gap-2">
-              <button type="submit" name="outcome" value="captured" class="rounded-2xl bg-brand-500 px-4 py-3 text-sm font-semibold uppercase tracking-[0.12em] text-white transition hover:bg-brand-700">
+            <input type="number" name="amount" min="0.01" max="{{ success_order.remaining_payment_amount }}" step="0.01" value="{{ success_order.remaining_payment_amount }}" placeholder="Сумма">
+            <input type="text" name="external_reference" placeholder="Чек или ссылка">
+            <div class="cluster">
+              <button type="submit" name="outcome" value="captured" class="eyebrow">
                 Принять оплату
               </button>
-              <button type="submit" name="outcome" value="declined" class="rounded-2xl border border-stone-300 bg-white px-4 py-3 text-sm font-semibold uppercase tracking-[0.12em] text-stone-700 transition hover:border-accent-500 hover:text-accent-700">
+              <button type="submit" name="outcome" value="declined" class="eyebrow">
                 Отказ
               </button>
             </div>
           </form>
         {% elif success_order.can_refund %}
-          <form method="post" action="{% url 'backoffice_order_refund' success_order.id %}" class="mt-4 grid gap-3 md:max-w-xl md:grid-cols-[1fr_auto]">
+          <form method="post" action="{% url 'backoffice_order_refund' success_order.id %}" class="cards">
             {% csrf_token %}
             <input type="hidden" name="next" value="{% url 'backoffice_order_create' %}?order={{ success_order.order_number }}">
-            <input type="text" name="external_reference" placeholder="Чек возврата" class="rounded-2xl border border-stone-300 bg-white px-4 py-3 text-sm text-stone-700 outline-none transition focus:border-brand-500">
-            <button type="submit" class="rounded-2xl border border-accent-500/30 bg-accent-500/10 px-4 py-3 text-sm font-semibold uppercase tracking-[0.12em] text-accent-700 transition hover:border-accent-500 hover:bg-accent-500/15">
+            <input type="text" name="external_reference" placeholder="Чек возврата">
+            <button type="submit" class="eyebrow">
               Оформить возврат
             </button>
           </form>
         {% endif %}
         {% if success_order.can_cancel %}
-          <form method="post" action="{% url 'backoffice_order_cancel' success_order.id %}" class="mt-3">
+          <form method="post" action="{% url 'backoffice_order_cancel' success_order.id %}">
             {% csrf_token %}
             <input type="hidden" name="next" value="{% url 'backoffice_order_create' %}?order={{ success_order.order_number }}">
-            <button type="submit" class="rounded-2xl border border-stone-300 bg-white px-4 py-3 text-sm font-semibold uppercase tracking-[0.12em] text-stone-700 transition hover:border-accent-500 hover:text-accent-700">
+            <button type="submit" class="eyebrow">
               Отменить заказ и вернуть ингредиенты
             </button>
           </form>
         {% endif %}
       </div>
-      <div class="space-y-3">
-        <div class="rounded-3xl bg-stone-50 px-5 py-4 text-sm text-stone-700">
+      <div class="stack">
+        <div>
           <p>{{ success_order.customer_name }}</p>
           <p>Заказ: {{ success_order.total_amount }} ₽</p>
           <p>Внесено: {{ success_order.net_paid_total }} ₽</p>
@@ -67,38 +67,38 @@
             <p>Осталось к оплате: {{ success_order.remaining_payment_amount }} ₽</p>
           {% endif %}
           {% if success_order.has_split_payment %}
-            <p class="mt-1 text-xs text-brand-700">Заказ закрывается несколькими платежами.</p>
+            <p class="fine positive">Заказ закрывается несколькими платежами.</p>
           {% endif %}
           {% if success_order.has_partial_refund %}
-            <p class="mt-1 text-xs text-accent-700">Есть частичные возвраты на {{ success_order.successful_refunds_total }} ₽</p>
+            <p class="fine">Есть частичные возвраты на {{ success_order.successful_refunds_total }} ₽</p>
           {% endif %}
         </div>
-        <div class="flex flex-wrap gap-3">
-          <a href="{% url 'backoffice_order_print' success_order.id %}" target="_blank" rel="noreferrer" class="rounded-2xl border border-stone-300 bg-white px-4 py-3 text-center text-sm font-semibold uppercase tracking-[0.12em] text-stone-700 transition hover:border-brand-500 hover:text-brand-700">
+        <div class="cluster">
+          <a href="{% url 'backoffice_order_print' success_order.id %}" target="_blank" rel="noreferrer" class="eyebrow positive">
             Печать заказа
           </a>
-          <a href="{% url 'backoffice_kitchen_ticket' success_order.id %}" target="_blank" rel="noreferrer" class="rounded-2xl border border-stone-300 bg-white px-4 py-3 text-center text-sm font-semibold uppercase tracking-[0.12em] text-stone-700 transition hover:border-brand-500 hover:text-brand-700">
+          <a href="{% url 'backoffice_kitchen_ticket' success_order.id %}" target="_blank" rel="noreferrer" class="eyebrow positive">
             Кухонный талон
           </a>
           {% if success_order.latest_successful_charge %}
-            <a href="{% url 'backoffice_payment_receipt' success_order.latest_successful_charge.id %}" target="_blank" rel="noreferrer" class="rounded-2xl border border-stone-300 bg-white px-4 py-3 text-center text-sm font-semibold uppercase tracking-[0.12em] text-stone-700 transition hover:border-brand-500 hover:text-brand-700">
+            <a href="{% url 'backoffice_payment_receipt' success_order.latest_successful_charge.id %}" target="_blank" rel="noreferrer" class="eyebrow positive">
               Чек оплаты
             </a>
           {% endif %}
           {% if success_order.latest_successful_refund %}
-            <a href="{% url 'backoffice_payment_receipt' success_order.latest_successful_refund.id %}" target="_blank" rel="noreferrer" class="rounded-2xl border border-stone-300 bg-white px-4 py-3 text-center text-sm font-semibold uppercase tracking-[0.12em] text-stone-700 transition hover:border-accent-500 hover:text-accent-700">
+            <a href="{% url 'backoffice_payment_receipt' success_order.latest_successful_refund.id %}" target="_blank" rel="noreferrer" class="eyebrow">
               Чек возврата
             </a>
           {% endif %}
         </div>
         {% if success_order.successful_charges %}
-          <div class="rounded-3xl bg-stone-50 px-5 py-4 text-sm text-stone-700">
-            <p class="text-xs uppercase tracking-[0.12em] text-stone-500">Успешные оплаты</p>
-            <div class="mt-3 space-y-2">
+          <div>
+            <p class="fine eyebrow">Успешные оплаты</p>
+            <div class="stack">
               {% for payment in success_order.successful_charges %}
-                <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="cluster spread">
                   <span>{{ payment.number }} • {{ payment.get_payment_method_display }} • {{ payment.amount }} ₽</span>
-                  <a href="{% url 'backoffice_payment_receipt' payment.id %}" target="_blank" rel="noreferrer" class="text-xs font-semibold uppercase tracking-[0.12em] text-brand-700">
+                  <a href="{% url 'backoffice_payment_receipt' payment.id %}" target="_blank" rel="noreferrer" class="fine eyebrow positive">
                     Чек
                   </a>
                 </div>
@@ -109,44 +109,44 @@
       </div>
     </div>
 
-    <section class="mt-6 rounded-[1.75rem] border border-stone-200/70 bg-stone-50/80 p-5">
-      <div class="flex items-center justify-between gap-3">
+    <section class="sheet">
+      <div class="cluster spread">
         <div>
-          <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Корректировка позиций</p>
-          <h3 class="mt-2 text-lg font-semibold text-ink-900">Частичная отмена и возврат</h3>
+          <p class="fine eyebrow">Корректировка позиций</p>
+          <h3>Частичная отмена и возврат</h3>
         </div>
-        <span class="rounded-full bg-white px-3 py-2 text-xs font-semibold uppercase tracking-[0.12em] text-stone-500">
+        <span class="fine eyebrow tag">
           {{ success_order.items.count }} строк
         </span>
       </div>
 
-      <div class="mt-4 space-y-4">
+      <div class="stack">
         {% for item in success_order.items.all %}
-          <article class="rounded-3xl border border-stone-200/70 bg-white p-4">
-            <div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+          <article class="sheet">
+            <div class="stack">
               <div>
-                <h4 class="text-base font-semibold text-ink-900">{{ item.menu_item_name }}</h4>
-                <p class="mt-1 text-sm text-stone-600">
+                <h4>{{ item.menu_item_name }}</h4>
+                <p>
                   Заказано {{ item.quantity }} • активно {{ item.active_quantity }} • к оплате {{ item.line_total }} ₽
                 </p>
                 {% if item.has_adjustments %}
-                  <p class="mt-2 text-xs text-accent-700">{{ item.adjustment_summary }}</p>
+                  <p class="fine">{{ item.adjustment_summary }}</p>
                 {% endif %}
               </div>
             </div>
 
             {% if item.active_quantity > 0 %}
-              <div class="mt-4 grid gap-4 xl:grid-cols-2">
+              <div class="cards">
                 {% if success_order.status == "new" or success_order.status == "paid" %}
-                  <form method="post" action="{% url 'backoffice_order_item_cancel' item.id %}" class="rounded-3xl border border-stone-200/70 bg-stone-50/70 p-4">
+                  <form method="post" action="{% url 'backoffice_order_item_cancel' item.id %}" class="sheet">
                     {% csrf_token %}
                     <input type="hidden" name="next" value="{% url 'backoffice_order_create' %}?order={{ success_order.order_number }}">
-                    <p class="text-xs uppercase tracking-[0.12em] text-stone-500">До кухни</p>
-                    <h5 class="mt-2 text-sm font-semibold text-ink-900">Частичная отмена</h5>
-                    <div class="mt-4 grid gap-3">
-                      <input type="number" name="quantity" min="1" max="{{ item.active_quantity }}" value="1" class="rounded-2xl border border-stone-300 bg-white px-4 py-3 text-sm text-stone-700 outline-none transition focus:border-brand-500">
-                      <input type="text" name="note" placeholder="Комментарий для отмены" class="rounded-2xl border border-stone-300 bg-white px-4 py-3 text-sm text-stone-700 outline-none transition focus:border-brand-500">
-                      <button type="submit" class="rounded-2xl border border-stone-300 bg-white px-4 py-3 text-sm font-semibold uppercase tracking-[0.12em] text-stone-700 transition hover:border-accent-500 hover:text-accent-700">
+                    <p class="fine eyebrow">До кухни</p>
+                    <h5>Частичная отмена</h5>
+                    <div class="stack">
+                      <input type="number" name="quantity" min="1" max="{{ item.active_quantity }}" value="1">
+                      <input type="text" name="note" placeholder="Комментарий для отмены">
+                      <button type="submit" class="eyebrow">
                         Отменить часть позиции
                       </button>
                     </div>
@@ -154,16 +154,16 @@
                 {% endif %}
 
                 {% if success_order.can_refund %}
-                  <form method="post" action="{% url 'backoffice_order_item_refund' item.id %}" class="rounded-3xl border border-accent-500/20 bg-accent-500/10 p-4">
+                  <form method="post" action="{% url 'backoffice_order_item_refund' item.id %}" class="sheet">
                     {% csrf_token %}
                     <input type="hidden" name="next" value="{% url 'backoffice_order_create' %}?order={{ success_order.order_number }}">
-                    <p class="text-xs uppercase tracking-[0.12em] text-accent-700">Деньги гостю</p>
-                    <h5 class="mt-2 text-sm font-semibold text-ink-900">Частичный возврат</h5>
-                    <div class="mt-4 grid gap-3">
-                      <input type="number" name="quantity" min="1" max="{{ item.active_quantity }}" value="1" class="rounded-2xl border border-stone-300 bg-white px-4 py-3 text-sm text-stone-700 outline-none transition focus:border-brand-500">
-                      <input type="text" name="external_reference" placeholder="Чек возврата" class="rounded-2xl border border-stone-300 bg-white px-4 py-3 text-sm text-stone-700 outline-none transition focus:border-brand-500">
-                      <input type="text" name="note" placeholder="Комментарий к возврату" class="rounded-2xl border border-stone-300 bg-white px-4 py-3 text-sm text-stone-700 outline-none transition focus:border-brand-500">
-                      <button type="submit" class="rounded-2xl border border-accent-500/30 bg-white px-4 py-3 text-sm font-semibold uppercase tracking-[0.12em] text-accent-700 transition hover:border-accent-500 hover:bg-accent-500/10">
+                    <p class="fine eyebrow">Деньги гостю</p>
+                    <h5>Частичный возврат</h5>
+                    <div class="stack">
+                      <input type="number" name="quantity" min="1" max="{{ item.active_quantity }}" value="1">
+                      <input type="text" name="external_reference" placeholder="Чек возврата">
+                      <input type="text" name="note" placeholder="Комментарий к возврату">
+                      <button type="submit" class="eyebrow">
                         Вернуть часть позиции
                       </button>
                     </div>
@@ -171,7 +171,7 @@
                 {% endif %}
               </div>
             {% else %}
-              <p class="mt-4 rounded-3xl border border-dashed border-stone-300 px-4 py-4 text-sm text-stone-500">
+              <p>
                 По этой позиции активных единиц не осталось.
               </p>
             {% endif %}

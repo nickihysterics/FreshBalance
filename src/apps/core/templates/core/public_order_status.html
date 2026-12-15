@@ -2,71 +2,71 @@
 
 {% block title %}FreshBalance | Статус заказа{% endblock %}
 
-{% block body_class %}min-h-screen bg-[radial-gradient(circle_at_top_left,_rgba(31,143,87,0.18),_transparent_28%),linear-gradient(180deg,_#f8f3eb_0%,_#f2ebdf_100%)] text-ink-900{% endblock %}
+{% block body_class %}site{% endblock %}
 
 {% block content %}
-<div class="w-full px-2 py-6 sm:px-3 lg:px-4">
-  <div class="pointer-events-none fixed right-4 top-4 z-50 w-[min(92vw,24rem)]">
+<div>
+  <div>
     <div
-      class="hidden translate-y-2 rounded-[1.75rem] border bg-white/95 p-4 shadow-2xl transition duration-300"
+      class="hidden sheet"
       data-toast-region
       data-initial-attention-kind="{{ customer_attention.kind|default:'' }}"
       data-initial-attention-theme="{{ customer_attention.theme|default:'' }}"
       data-initial-attention-title="{{ customer_attention.title|default:'' }}"
       data-initial-attention-message="{{ customer_attention.message|default:'' }}"
       data-initial-attention-highlight="{% if customer_attention and customer_attention.highlight %}true{% else %}false{% endif %}"
-    >
-      <p class="text-[11px] font-semibold uppercase tracking-[0.18em]" data-toast-eyebrow>Статус обновлен</p>
-      <h2 class="mt-2 text-lg font-semibold text-ink-900" data-toast-title></h2>
-      <p class="mt-2 text-sm leading-6 text-stone-700" data-toast-message></p>
+>
+      <p class="eyebrow" data-toast-eyebrow>Статус обновлен</p>
+      <h2  data-toast-title></h2>
+      <p  data-toast-message></p>
     </div>
   </div>
 
-  <header class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_20px_60px_rgba(76,62,45,0.12)] backdrop-blur xl:p-8">
-    <div class="flex flex-col gap-4 border-b border-stone-200/70 pb-5 sm:flex-row sm:items-center sm:justify-between">
+  <header class="sheet">
+    <div class="stack">
       <div>
-        <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Order tracking</p>
-        <h1 class="mt-2 text-3xl font-semibold text-ink-900 sm:text-4xl">Статус заказа гостя</h1>
-        <p class="mt-2 text-sm text-stone-700">Проверка статуса, состава и клиентского fake-чека по номеру заказа.</p>
+        <p class="fine eyebrow">Order tracking</p>
+        <h1 class="figure">Статус заказа гостя</h1>
+        <p>Проверка статуса, состава и клиентского fake-чека по номеру заказа.</p>
       </div>
-      <div class="flex flex-wrap gap-3">
-        <a class="inline-flex rounded-full border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-stone-700 transition hover:border-brand-500 hover:text-brand-700" href="{% url 'home' %}">
+      <div class="cluster">
+        <a class="cluster positive tag" href="{% url 'home' %}">
           К меню
         </a>
         {% if order and payload.latest_charge %}
-          <a class="inline-flex rounded-full bg-ink-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-black" href="{{ public_links.receipt_short_path }}" target="_blank" rel="noreferrer">
+          <a class="cluster tag" href="{{ public_links.receipt_short_path }}" target="_blank" rel="noreferrer">
             Чек оплаты
           </a>
         {% endif %}
       </div>
     </div>
 
-    <form method="get" class="mt-6 grid gap-3 md:grid-cols-[1fr_auto]">
+    <form method="get" class="cards">
       <input
         type="text"
         name="number"
         value="{{ lookup_number }}"
         placeholder="Введите номер заказа"
-        class="w-full rounded-2xl border border-stone-300/70 bg-white px-4 py-3 text-sm text-ink-900 shadow-sm outline-none transition focus:border-brand-500"
-      >
-      <button type="submit" class="rounded-2xl border border-stone-300 bg-white px-5 py-3 text-sm font-semibold uppercase tracking-[0.12em] text-stone-700 transition hover:border-brand-500 hover:text-brand-700">
+
+>
+      <button type="submit" class="eyebrow positive">
         Найти заказ
       </button>
     </form>
   </header>
 
   {% if lookup_failed %}
-    <section class="mt-6 rounded-[2rem] border border-accent-500/20 bg-white/85 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
-      <p class="text-xs uppercase tracking-[0.24em] text-accent-700">Номер не найден</p>
-      <p class="mt-3 text-sm leading-6 text-stone-700">
-        Заказ с номером <span class="font-semibold text-ink-900">{{ lookup_number }}</span> не найден в публичном контуре. Проверьте номер и повторите поиск.
+    <section class="sheet">
+      <p class="fine eyebrow">Номер не найден</p>
+      <p>
+        Заказ с номером <span>{{ lookup_number }}</span> не найден в публичном контуре. Проверьте номер и повторите поиск.
       </p>
     </section>
   {% elif order %}
-    <section class="mt-6 grid gap-6 xl:grid-cols-[1.2fr_0.8fr]">
-      <div class="space-y-6">
+    <section class="cards">
+      <div class="stack">
         <section
-          class="rounded-[2rem] border border-brand-500/20 bg-white/90 p-6 shadow-[0_20px_50px_rgba(31,143,87,0.12)] transition"
+          class="sheet"
           data-order-tracker
           data-order-number="{{ order.order_number }}"
           data-live-url="{% url 'public_order_status_live' %}"
@@ -76,41 +76,41 @@
           data-initial-status="{{ order.status }}"
           data-initial-payment-status="{{ order.payment_status }}"
           data-initial-attention-kind="{{ customer_attention.kind|default:'' }}"
-        >
-          <div class="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+>
+          <div class="stack">
             <div>
-              <div class="flex flex-wrap items-center gap-3">
-                <p class="text-xs uppercase tracking-[0.24em] text-brand-700" data-order-headline>{{ journey.headline }}</p>
-                <span class="rounded-full bg-brand-50 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-brand-700" data-live-badge>
+              <div class="cluster">
+                <p class="fine eyebrow positive" data-order-headline>{{ journey.headline }}</p>
+                <span class="eyebrow positive tag" data-live-badge>
                   live каждые 15 сек
                 </span>
               </div>
-              <h2 class="mt-3 text-2xl font-semibold text-ink-900">{{ order.order_number }}</h2>
-              <p class="mt-2 text-sm text-stone-700" data-order-note>{{ journey.note }}</p>
-              <p class="mt-3 text-xs text-stone-500">
+              <h2 class="figure">{{ order.order_number }}</h2>
+              <p  data-order-note>{{ journey.note }}</p>
+              <p class="fine">
                 Клиент: {{ order.customer_name }}{% if order.phone %} • {{ order.phone }}{% endif %}
               </p>
             </div>
-            <div class="rounded-3xl bg-stone-50 px-5 py-4 text-sm text-stone-700">
+            <div>
               <p>Сумма: {{ order.total_amount }} ₽</p>
-              <p class="mt-1">Оплата: <span data-payment-status-label>{{ order.get_payment_status_display }}</span></p>
-              <p class="mt-1">Статус: <span data-order-status-label>{{ order.get_status_display }}</span></p>
-              <p class="mt-2 text-xs text-stone-500">Обновлено: <span data-order-updated-at>{{ order.updated_at|date:"d.m.Y H:i" }}</span></p>
+              <p>Оплата: <span data-payment-status-label>{{ order.get_payment_status_display }}</span></p>
+              <p>Статус: <span data-order-status-label>{{ order.get_status_display }}</span></p>
+              <p class="fine">Обновлено: <span data-order-updated-at>{{ order.updated_at|date:"d.m.Y H:i" }}</span></p>
             </div>
           </div>
 
-          <div class="mt-6 grid gap-3 md:grid-cols-4" data-order-steps>
+          <div class="cards" data-order-steps>
             {% for step in journey.steps %}
               <article
-                class="rounded-3xl border {% if step.done %}border-brand-500/20 bg-brand-50{% else %}border-stone-200/70 bg-stone-50/80{% endif %} px-4 py-4"
+                class="{% if step.done %}  {% else %}  {% endif %}"
                 data-step-card
                 data-step-index="{{ forloop.counter0 }}"
                 data-step-done="{% if step.done %}true{% else %}false{% endif %}"
-              >
-                <p class="text-xs uppercase tracking-[0.12em] {% if step.done %}text-brand-700{% else %}text-stone-500{% endif %}" data-step-label-prefix>
+>
+                <p class="fine eyebrow {% if step.done %} positive {% else %}  {% endif %}" data-step-label-prefix>
                   Этап {{ forloop.counter }}
                 </p>
-                <p class="mt-2 text-sm font-semibold {% if step.done %}text-ink-900{% else %}text-stone-600{% endif %}" data-step-title>
+                <p class="{% if step.done %}  {% else %}  {% endif %}" data-step-title>
                   {{ step.label }}
                 </p>
               </article>
@@ -118,46 +118,46 @@
           </div>
         </section>
 
-        <section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
-          <div class="mb-4 flex items-center justify-between gap-3">
+        <section class="sheet">
+          <div class="cluster spread">
             <div>
-              <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Следующий шаг</p>
-              <h2 class="mt-2 text-2xl font-semibold text-ink-900">Что делать сейчас</h2>
+              <p class="fine eyebrow">Следующий шаг</p>
+              <h2 class="figure">Что делать сейчас</h2>
             </div>
-            <p class="text-xs uppercase tracking-[0.12em] text-stone-500">клиентская инструкция</p>
+            <p class="fine eyebrow">клиентская инструкция</p>
           </div>
           <div
-            class="rounded-[1.75rem] border p-5 transition {% if customer_action.theme == 'accent' %}border-accent-500/20 bg-accent-500/10{% elif customer_action.theme == 'stone' %}border-stone-200/70 bg-stone-50/80{% else %}border-brand-500/20 bg-brand-50/70{% endif %}"
+            class="sheet {% if customer_action.theme == 'accent' %}  {% elif customer_action.theme == 'stone' %}  {% else %}  {% endif %}"
             data-action-panel
             data-action-theme="{{ customer_action.theme }}"
-          >
-            <p class="text-xs uppercase tracking-[0.24em] {% if customer_action.theme == 'accent' %}text-accent-700{% elif customer_action.theme == 'stone' %}text-stone-500{% else %}text-brand-700{% endif %}" data-action-eyebrow>{{ customer_action.eyebrow }}</p>
-            <h2 class="mt-3 text-2xl font-semibold text-ink-900" data-action-title>{{ customer_action.title }}</h2>
-            <p class="mt-3 text-sm leading-6 text-stone-700" data-action-description>{{ customer_action.description }}</p>
-            <p class="mt-4 text-xs uppercase tracking-[0.12em] text-stone-500" data-action-hint>{{ customer_action.hint }}</p>
+>
+            <p class="fine eyebrow {% if customer_action.theme == 'accent' %}  {% elif customer_action.theme == 'stone' %}  {% else %} positive {% endif %}" data-action-eyebrow>{{ customer_action.eyebrow }}</p>
+            <h2 class="figure" data-action-title>{{ customer_action.title }}</h2>
+            <p  data-action-description>{{ customer_action.description }}</p>
+            <p class="fine eyebrow" data-action-hint>{{ customer_action.hint }}</p>
           </div>
         </section>
 
-        <section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
-          <div class="flex items-center justify-between gap-4">
+        <section class="sheet">
+          <div class="cluster spread">
             <div>
-              <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Состав заказа</p>
-              <h2 class="mt-2 text-2xl font-semibold text-ink-900">Что входит в заказ</h2>
+              <p class="fine eyebrow">Состав заказа</p>
+              <h2 class="figure">Что входит в заказ</h2>
             </div>
-            <p class="text-sm text-stone-600">{{ payload.items_count }} поз. / {{ payload.total_quantity }} ед.</p>
+            <p>{{ payload.items_count }} поз. / {{ payload.total_quantity }} ед.</p>
           </div>
 
-          <div class="mt-5 space-y-3">
+          <div class="stack">
             {% for item in payload.items %}
-              <article class="rounded-3xl border border-stone-200/70 bg-stone-50/80 p-4">
-                <div class="flex items-center justify-between gap-3">
+              <article class="sheet">
+                <div class="cluster spread">
                   <div>
-                    <h3 class="text-base font-semibold text-ink-900">{{ item.menu_item_name }}</h3>
-                    <p class="mt-1 text-xs text-stone-500">
+                    <h3>{{ item.menu_item_name }}</h3>
+                    <p class="fine">
                       {{ item.quantity }} шт • {{ item.unit_price }} ₽
                     </p>
                   </div>
-                  <p class="text-sm font-semibold text-ink-900">{{ item.line_total }} ₽</p>
+                  <p>{{ item.line_total }} ₽</p>
                 </div>
               </article>
             {% endfor %}
@@ -165,86 +165,86 @@
         </section>
       </div>
 
-      <div class="space-y-6">
-        <section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
-          <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Реквизиты</p>
-          <div class="mt-4 space-y-4 text-sm text-stone-700">
-            <div class="rounded-3xl border border-stone-200/70 bg-stone-50/80 px-4 py-3" data-created-card>
-              <p class="text-xs uppercase tracking-[0.12em] text-stone-500">Создан</p>
-              <p class="mt-2 font-semibold text-ink-900" data-created-at>{{ order.created_at|date:"d.m.Y H:i" }}</p>
+      <div class="stack">
+        <section class="sheet">
+          <p class="fine eyebrow">Реквизиты</p>
+          <div class="stack">
+            <div  data-created-card>
+              <p class="fine eyebrow">Создан</p>
+              <p  data-created-at>{{ order.created_at|date:"d.m.Y H:i" }}</p>
             </div>
-            <div class="{% if not order.paid_at %}hidden {% endif %}rounded-3xl border border-stone-200/70 bg-stone-50/80 px-4 py-3" data-payment-card>
-              <p class="text-xs uppercase tracking-[0.12em] text-stone-500">Оплата</p>
-              <p class="mt-2 font-semibold text-ink-900" data-payment-time>{{ order.paid_at|date:"d.m.Y H:i" }}</p>
-              <p class="mt-1 text-xs text-stone-500" data-payment-method>{% if order.payment_method %}{{ order.get_payment_method_display }}{% endif %}</p>
-              <p class="mt-1 text-xs text-stone-500" data-payment-number>{% if payload.latest_charge %}{{ payload.latest_charge.number }} • {{ payload.latest_charge.provider_label }}{% endif %}</p>
+            <div class="{% if not order.paid_at %} hidden {% endif %}" data-payment-card>
+              <p class="fine eyebrow">Оплата</p>
+              <p  data-payment-time>{{ order.paid_at|date:"d.m.Y H:i" }}</p>
+              <p class="fine" data-payment-method>{% if order.payment_method %}{{ order.get_payment_method_display }}{% endif %}</p>
+              <p class="fine" data-payment-number>{% if payload.latest_charge %}{{ payload.latest_charge.number }} • {{ payload.latest_charge.provider_label }}{% endif %}</p>
             </div>
-            <div class="{% if not payload.latest_refund %}hidden {% endif %}rounded-3xl border border-accent-500/20 bg-accent-500/10 px-4 py-3" data-refund-card>
-              <p class="text-xs uppercase tracking-[0.12em] text-accent-700">Возврат</p>
-              <p class="mt-2 font-semibold text-ink-900" data-refund-time>{% if payload.latest_refund %}{{ payload.latest_refund.processed_at|date:"d.m.Y H:i" }}{% endif %}</p>
-              <p class="mt-1 text-xs text-stone-500" data-refund-number>{% if payload.latest_refund %}{{ payload.latest_refund.number }}{% endif %}</p>
+            <div class="{% if not payload.latest_refund %} hidden {% endif %}" data-refund-card>
+              <p class="fine eyebrow">Возврат</p>
+              <p  data-refund-time>{% if payload.latest_refund %}{{ payload.latest_refund.processed_at|date:"d.m.Y H:i" }}{% endif %}</p>
+              <p class="fine" data-refund-number>{% if payload.latest_refund %}{{ payload.latest_refund.number }}{% endif %}</p>
             </div>
-            <div class="{% if not order.comment %}hidden {% endif %}rounded-3xl border border-stone-200/70 bg-stone-50/80 px-4 py-3" data-comment-card>
-              <p class="text-xs uppercase tracking-[0.12em] text-stone-500">Комментарий</p>
-              <p class="mt-2 text-sm leading-6 text-stone-700" data-comment-text>{{ order.comment }}</p>
+            <div class="{% if not order.comment %} hidden {% endif %}" data-comment-card>
+              <p class="fine eyebrow">Комментарий</p>
+              <p  data-comment-text>{{ order.comment }}</p>
             </div>
           </div>
         </section>
 
-        <section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
-          <div class="flex items-center justify-between gap-3">
+        <section class="sheet">
+          <div class="cluster spread">
             <div>
-              <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Уведомления</p>
-              <h2 class="mt-2 text-2xl font-semibold text-ink-900">Сигнал по статусу</h2>
+              <p class="fine eyebrow">Уведомления</p>
+              <h2 class="figure">Сигнал по статусу</h2>
             </div>
-            <p class="text-xs uppercase tracking-[0.12em] text-stone-500">браузер</p>
+            <p class="fine eyebrow">браузер</p>
           </div>
           <div
-            class="mt-5 rounded-[1.75rem] border border-brand-500/20 bg-brand-50/70 p-5 transition"
+            class="sheet"
             data-browser-notify-panel
-          >
-            <p class="text-xs uppercase tracking-[0.24em] text-brand-700" data-browser-notify-status>Ожидает разрешения</p>
-            <h3 class="mt-3 text-xl font-semibold text-ink-900">Уведомления браузера</h3>
-            <p class="mt-3 text-sm leading-6 text-stone-700" data-browser-notify-description>
+>
+            <p class="fine eyebrow positive" data-browser-notify-status>Ожидает разрешения</p>
+            <h3>Уведомления браузера</h3>
+            <p  data-browser-notify-description>
               Разрешите уведомления, и FreshBalance подаст системный сигнал, если заказ будет готов, отменен или переведен в возврат.
             </p>
             <button
               type="button"
-              class="mt-5 rounded-2xl bg-ink-900 px-4 py-3 text-center text-sm font-semibold uppercase tracking-[0.12em] text-white transition hover:bg-black"
+              class="eyebrow"
               data-browser-notify-button
-            >
+>
               Включить уведомления
             </button>
           </div>
         </section>
 
-        <section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
-          <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Действия</p>
-          <div class="mt-4 flex flex-col gap-3">
-            <a href="{{ public_links.receipt_short_path }}" target="_blank" rel="noreferrer" class="{% if not payload.latest_charge %}hidden {% endif %}rounded-2xl bg-ink-900 px-4 py-3 text-center text-sm font-semibold uppercase tracking-[0.12em] text-white transition hover:bg-black" data-receipt-action>
+        <section class="sheet">
+          <p class="fine eyebrow">Действия</p>
+          <div class="stack">
+            <a href="{{ public_links.receipt_short_path }}" target="_blank" rel="noreferrer" class="{% if not payload.latest_charge %} hidden {% endif %} eyebrow" data-receipt-action>
               Открыть чек оплаты
             </a>
-            <a href="{% url 'home' %}" class="rounded-2xl border border-stone-300 bg-white px-4 py-3 text-center text-sm font-semibold uppercase tracking-[0.12em] text-stone-700 transition hover:border-brand-500 hover:text-brand-700">
+            <a href="{% url 'home' %}" class="eyebrow positive">
               Вернуться к меню
             </a>
           </div>
-          <div class="mt-5 grid gap-4">
-            <article class="rounded-3xl border border-stone-200/70 bg-stone-50/80 p-4">
-              <p class="text-xs uppercase tracking-[0.12em] text-stone-500">Короткая ссылка на статус</p>
-              <a href="{{ public_links.status_short_path }}" class="mt-3 block break-all text-sm font-semibold text-brand-700 hover:text-brand-900">
+          <div class="stack">
+            <article class="sheet">
+              <p class="fine eyebrow">Короткая ссылка на статус</p>
+              <a href="{{ public_links.status_short_path }}" class="positive">
                 {{ public_links.status_short_path }}
               </a>
-              <div class="mt-4 w-36 rounded-2xl bg-white p-2 shadow-sm">
+              <div class="sheet">
                 {{ public_links.status_qr_svg|safe }}
               </div>
             </article>
             {% if public_links.receipt_short_path %}
-              <article class="rounded-3xl border border-stone-200/70 bg-stone-50/80 p-4">
-                <p class="text-xs uppercase tracking-[0.12em] text-stone-500">Короткая ссылка на чек</p>
-                <a href="{{ public_links.receipt_short_path }}" target="_blank" rel="noreferrer" class="mt-3 block break-all text-sm font-semibold text-brand-700 hover:text-brand-900">
+              <article class="sheet">
+                <p class="fine eyebrow">Короткая ссылка на чек</p>
+                <a href="{{ public_links.receipt_short_path }}" target="_blank" rel="noreferrer" class="positive">
                   {{ public_links.receipt_short_path }}
                 </a>
-                <div class="mt-4 w-36 rounded-2xl bg-white p-2 shadow-sm">
+                <div class="sheet">
                   {{ public_links.receipt_qr_svg|safe }}
                 </div>
               </article>
@@ -254,10 +254,10 @@
       </div>
     </section>
   {% else %}
-    <section class="mt-6 rounded-[2rem] border border-white/60 bg-white/85 p-8 text-center shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
-      <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Пока без номера</p>
-      <h2 class="mt-3 text-2xl font-semibold text-ink-900">Введите номер заказа</h2>
-      <p class="mt-3 text-sm leading-6 text-stone-700">
+    <section class="sheet">
+      <p class="fine eyebrow">Пока без номера</p>
+      <h2 class="figure">Введите номер заказа</h2>
+      <p>
         После fake-оплаты FreshBalance выдает номер заказа. По нему открывается текущий статус и клиентский чек.
       </p>
     </section>
@@ -357,128 +357,108 @@
 
         const actionThemeMap = {
           brand: {
-            panelAdd: ["border-brand-500/20", "bg-brand-50/70"],
-            panelRemove: ["border-accent-500/20", "bg-accent-500/10", "border-stone-200/70", "bg-stone-50/80"],
-            eyebrowAdd: ["text-brand-700"],
-            eyebrowRemove: ["text-accent-700", "text-stone-500"],
+            panelAdd: ["notice-good-border", "notice-good-bg"],
+            panelRemove: ["notice-attention-border", "notice-attention-bg", "notice-neutral-border", "notice-neutral-bg"],
+            eyebrowAdd: ["notice-good-text"],
+            eyebrowRemove: ["notice-attention-text", "notice-neutral-text"],
           },
           accent: {
-            panelAdd: ["border-accent-500/20", "bg-accent-500/10"],
-            panelRemove: ["border-brand-500/20", "bg-brand-50/70", "border-stone-200/70", "bg-stone-50/80"],
-            eyebrowAdd: ["text-accent-700"],
-            eyebrowRemove: ["text-brand-700", "text-stone-500"],
+            panelAdd: ["notice-attention-border", "notice-attention-bg"],
+            panelRemove: ["notice-good-border", "notice-good-bg", "notice-neutral-border", "notice-neutral-bg"],
+            eyebrowAdd: ["notice-attention-text"],
+            eyebrowRemove: ["notice-good-text", "notice-neutral-text"],
           },
           stone: {
-            panelAdd: ["border-stone-200/70", "bg-stone-50/80"],
-            panelRemove: ["border-brand-500/20", "bg-brand-50/70", "border-accent-500/20", "bg-accent-500/10"],
-            eyebrowAdd: ["text-stone-500"],
-            eyebrowRemove: ["text-brand-700", "text-accent-700"],
+            panelAdd: ["notice-neutral-border", "notice-neutral-bg"],
+            panelRemove: ["notice-good-border", "notice-good-bg", "notice-attention-border", "notice-attention-bg"],
+            eyebrowAdd: ["notice-neutral-text"],
+            eyebrowRemove: ["notice-good-text", "notice-attention-text"],
           },
         };
         const trackerAttentionMap = {
           default: {
             add: [],
-            remove: ["ring-4", "ring-accent-500/20", "ring-stone-300/70", "shadow-2xl", "animate-pulse"],
+            remove: ["ring-4", "notice-attention-ring", "notice-neutral-ring", "shadow-2xl", "animate-pulse"],
           },
           accent: {
-            add: ["ring-4", "ring-accent-500/20", "shadow-2xl", "animate-pulse"],
-            remove: ["ring-stone-300/70"],
+            add: ["ring-4", "notice-attention-ring", "shadow-2xl", "animate-pulse"],
+            remove: ["notice-neutral-ring"],
           },
           stone: {
-            add: ["ring-4", "ring-stone-300/70", "shadow-2xl"],
-            remove: ["ring-accent-500/20", "animate-pulse"],
+            add: ["ring-4", "notice-neutral-ring", "shadow-2xl"],
+            remove: ["notice-attention-ring", "animate-pulse"],
           },
         };
         const toastThemeMap = {
           accent: {
-            add: ["border-accent-500/20", "bg-accent-500/10"],
-            remove: ["border-brand-500/20", "bg-brand-50/90", "border-stone-200/70", "bg-stone-50/95"],
-            eyebrowAdd: ["text-accent-700"],
-            eyebrowRemove: ["text-brand-700", "text-stone-500"],
+            add: ["notice-attention-border", "notice-attention-bg"],
+            remove: ["notice-good-border", "notice-good-bg", "notice-neutral-border", "notice-neutral-bg"],
+            eyebrowAdd: ["notice-attention-text"],
+            eyebrowRemove: ["notice-good-text", "notice-neutral-text"],
           },
           stone: {
-            add: ["border-stone-200/70", "bg-stone-50/95"],
-            remove: ["border-accent-500/20", "bg-accent-500/10", "border-brand-500/20", "bg-brand-50/90"],
-            eyebrowAdd: ["text-stone-500"],
-            eyebrowRemove: ["text-brand-700", "text-accent-700"],
+            add: ["notice-neutral-border", "notice-neutral-bg"],
+            remove: ["notice-attention-border", "notice-attention-bg", "notice-good-border", "notice-good-bg"],
+            eyebrowAdd: ["notice-neutral-text"],
+            eyebrowRemove: ["notice-good-text", "notice-attention-text"],
           },
           brand: {
-            add: ["border-brand-500/20", "bg-brand-50/90"],
-            remove: ["border-accent-500/20", "bg-accent-500/10", "border-stone-200/70", "bg-stone-50/95"],
-            eyebrowAdd: ["text-brand-700"],
-            eyebrowRemove: ["text-stone-500", "text-accent-700"],
+            add: ["notice-good-border", "notice-good-bg"],
+            remove: ["notice-attention-border", "notice-attention-bg", "notice-neutral-border", "notice-neutral-bg"],
+            eyebrowAdd: ["notice-good-text"],
+            eyebrowRemove: ["notice-neutral-text", "notice-attention-text"],
           },
         };
         const browserNotifyThemeMap = {
           brand: {
-            panelAdd: ["border-brand-500/20", "bg-brand-50/70"],
-            panelRemove: ["border-accent-500/20", "bg-accent-500/10", "border-stone-200/70", "bg-stone-50/80"],
-            statusAdd: ["text-brand-700"],
-            statusRemove: ["text-accent-700", "text-stone-500"],
+            panelAdd: ["notice-good-border", "notice-good-bg"],
+            panelRemove: ["notice-attention-border", "notice-attention-bg", "notice-neutral-border", "notice-neutral-bg"],
+            statusAdd: ["notice-good-text"],
+            statusRemove: ["notice-attention-text", "notice-neutral-text"],
           },
           accent: {
-            panelAdd: ["border-accent-500/20", "bg-accent-500/10"],
-            panelRemove: ["border-brand-500/20", "bg-brand-50/70", "border-stone-200/70", "bg-stone-50/80"],
-            statusAdd: ["text-accent-700"],
-            statusRemove: ["text-brand-700", "text-stone-500"],
+            panelAdd: ["notice-attention-border", "notice-attention-bg"],
+            panelRemove: ["notice-good-border", "notice-good-bg", "notice-neutral-border", "notice-neutral-bg"],
+            statusAdd: ["notice-attention-text"],
+            statusRemove: ["notice-good-text", "notice-neutral-text"],
           },
           stone: {
-            panelAdd: ["border-stone-200/70", "bg-stone-50/80"],
-            panelRemove: ["border-brand-500/20", "bg-brand-50/70", "border-accent-500/20", "bg-accent-500/10"],
-            statusAdd: ["text-stone-500"],
-            statusRemove: ["text-brand-700", "text-accent-700"],
+            panelAdd: ["notice-neutral-border", "notice-neutral-bg"],
+            panelRemove: ["notice-good-border", "notice-good-bg", "notice-attention-border", "notice-attention-bg"],
+            statusAdd: ["notice-neutral-text"],
+            statusRemove: ["notice-good-text", "notice-attention-text"],
           },
         };
         const browserNotifyButtonToneMap = {
-          dark: {
-            add: ["bg-ink-900", "text-white", "hover:bg-black"],
-          },
-          secondary: {
-            add: ["border", "border-stone-300", "bg-white", "text-stone-700", "hover:border-brand-500", "hover:text-brand-700"],
-          },
-          muted: {
-            add: ["border", "border-stone-200", "bg-stone-100", "text-stone-500", "cursor-not-allowed"],
-          },
+          dark: {add: ["notify-primary"]},
+          secondary: {add: ["notify-secondary"]},
+          muted: {add: ["notify-muted"]},
         };
-        const browserNotifyButtonClasses = [
-          "bg-ink-900",
-          "text-white",
-          "hover:bg-black",
-          "border",
-          "border-stone-300",
-          "bg-white",
-          "text-stone-700",
-          "hover:border-brand-500",
-          "hover:text-brand-700",
-          "border-stone-200",
-          "bg-stone-100",
-          "text-stone-500",
-          "cursor-not-allowed",
-        ];
+        const browserNotifyButtonClasses = Object.values(browserNotifyButtonToneMap).flatMap(tone => tone.add);
         const liveBadgeClasses = [
-          "bg-brand-50",
-          "text-brand-700",
-          "bg-accent-500/10",
-          "text-accent-700",
-          "bg-stone-100",
-          "text-stone-600",
+          "notice-good-bg",
+          "notice-good-text",
+          "notice-attention-bg",
+          "notice-attention-text",
+          "notice-neutral-bg",
+          "notice-neutral-text",
         ];
 
         const applyStepState = (card, isDone) => {
           const prefixNode = card.querySelector("[data-step-label-prefix]");
           const titleNode = card.querySelector("[data-step-title]");
           card.dataset.stepDone = isDone ? "true" : "false";
-          card.classList.toggle("border-brand-500/20", isDone);
-          card.classList.toggle("bg-brand-50", isDone);
-          card.classList.toggle("border-stone-200/70", !isDone);
-          card.classList.toggle("bg-stone-50/80", !isDone);
+          card.classList.toggle("notice-good-border", isDone);
+          card.classList.toggle("notice-good-bg", isDone);
+          card.classList.toggle("notice-neutral-border", !isDone);
+          card.classList.toggle("notice-neutral-bg", !isDone);
           if (prefixNode) {
-            prefixNode.classList.toggle("text-brand-700", isDone);
-            prefixNode.classList.toggle("text-stone-500", !isDone);
+            prefixNode.classList.toggle("notice-good-text", isDone);
+            prefixNode.classList.toggle("notice-neutral-text", !isDone);
           }
           if (titleNode) {
-            titleNode.classList.toggle("text-ink-900", isDone);
-            titleNode.classList.toggle("text-stone-600", !isDone);
+            titleNode.classList.toggle("notice-good-text", isDone);
+            titleNode.classList.toggle("notice-neutral-text", !isDone);
           }
         };
 
@@ -546,36 +526,36 @@
           liveBadge.classList.remove(...liveBadgeClasses);
           if (mode === "stream") {
             liveBadge.textContent = "live stream";
-            liveBadge.classList.add("bg-brand-50", "text-brand-700");
+            liveBadge.classList.add("notice-good-bg", "notice-good-text");
             return;
           }
           if (mode === "websocket") {
             liveBadge.textContent = "websocket live";
-            liveBadge.classList.add("bg-brand-50", "text-brand-700");
+            liveBadge.classList.add("notice-good-bg", "notice-good-text");
             return;
           }
           if (mode === "websocket-connecting") {
             liveBadge.textContent = "websocket подключается";
-            liveBadge.classList.add("bg-accent-500/10", "text-accent-700");
+            liveBadge.classList.add("notice-attention-bg", "notice-attention-text");
             return;
           }
           if (mode === "reconnecting") {
             liveBadge.textContent = "stream переподключается";
-            liveBadge.classList.add("bg-accent-500/10", "text-accent-700");
+            liveBadge.classList.add("notice-attention-bg", "notice-attention-text");
             return;
           }
           if (mode === "polling") {
             liveBadge.textContent = "polling каждые 15 сек";
-            liveBadge.classList.add("bg-brand-50", "text-brand-700");
+            liveBadge.classList.add("notice-good-bg", "notice-good-text");
             return;
           }
           if (mode === "error") {
             liveBadge.textContent = "ошибка обновления";
-            liveBadge.classList.add("bg-accent-500/10", "text-accent-700");
+            liveBadge.classList.add("notice-attention-bg", "notice-attention-text");
             return;
           }
           liveBadge.textContent = "статус финальный";
-          liveBadge.classList.add("bg-stone-100", "text-stone-600");
+          liveBadge.classList.add("notice-neutral-bg", "notice-neutral-text");
         };
         const clearScheduledPoll = () => {
           if (pollTimeoutId !== null) {
@@ -725,15 +705,15 @@
 
         const hideToast = () => {
           if (!toastRegion) return;
-          toastRegion.classList.add("hidden", "translate-y-2");
-          toastRegion.classList.remove("opacity-100", "translate-y-0");
+          toastRegion.classList.add("hidden", "is-entering");
+          toastRegion.classList.remove("is-shown", "is-still");
         };
 
         const showToast = (attention) => {
           if (!toastRegion || !attention) return;
           const theme = toastThemeMap[attention.theme] || toastThemeMap.brand;
-          toastRegion.classList.remove("hidden", "translate-y-2", ...theme.remove);
-          toastRegion.classList.add("opacity-100", "translate-y-0", ...theme.add);
+          toastRegion.classList.remove("hidden", "is-entering", ...theme.remove);
+          toastRegion.classList.add("is-shown", "is-still", ...theme.add);
           if (toastEyebrowNode) {
             toastEyebrowNode.textContent = attention.kind === "ready" ? "Заказ обновился" : "Статус обновился";
             toastEyebrowNode.classList.remove(...theme.eyebrowRemove);

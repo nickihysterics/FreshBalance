@@ -222,22 +222,22 @@
 </head>
 <body>
   <main
-    class="page"
+
     data-receipt-tracker
     data-order-number="{{ order.order_number }}"
     data-live-url="{% url 'public_order_status_live' %}"
     data-sse-url="{% url 'public_order_status_stream' %}"
     data-ws-path="/ws/orders/status/{{ order.order_number }}/"
     data-is-final="{% if order.status == 'completed' or order.status == 'cancelled' or order.payment_status == 'refunded' %}true{% else %}false{% endif %}"
-  >
-    <section class="topbar">
+>
+    <section>
       <div>
-        <p class="brand">{{ project_name }}</p>
+        <p>{{ project_name }}</p>
         <div style="display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin-top:10px;">
           <h1 style="margin-top:0;">Клиентский чек {{ payment.number }}</h1>
-          <span class="badge" data-live-badge>{% if order.status == 'completed' or order.status == 'cancelled' or order.payment_status == 'refunded' %}статус финальный{% else %}websocket live{% endif %}</span>
+          <span  data-live-badge>{% if order.status == 'completed' or order.status == 'cancelled' or order.payment_status == 'refunded' %}статус финальный{% else %}websocket live{% endif %}</span>
         </div>
-        <div class="meta">
+        <div>
           <p>Заказ: {{ order.order_number }} • {{ order.created_at|date:"d.m.Y H:i" }}</p>
           <p>Клиент: {{ order.customer_name }}{% if order.phone %} • {{ order.phone }}{% endif %}</p>
           <p>{{ payment.get_payment_method_display }} • {{ payment.provider_label }} • {{ payment.processed_at|date:"d.m.Y H:i" }}</p>
@@ -246,32 +246,32 @@
         </div>
       </div>
 
-      <div class="print-actions">
-        <button class="button" type="button" onclick="window.print()">Печать</button>
-        <a class="button" href="{{ public_links.status_short_path }}">Статус заказа</a>
+      <div>
+        <button  type="button" onclick="window.print()">Печать</button>
+        <a  href="{{ public_links.status_short_path }}">Статус заказа</a>
       </div>
     </section>
 
-    <section class="grid">
-      <article class="panel">
-        <p class="metric-label">Сумма</p>
-        <p class="metric-value">{{ payment.amount }} ₽</p>
+    <section class="stack">
+      <article>
+        <p>Сумма</p>
+        <p>{{ payment.amount }} ₽</p>
       </article>
-      <article class="panel">
-        <p class="metric-label">Позиции</p>
-        <p class="metric-value">{{ payload.items_count }}</p>
+      <article>
+        <p>Позиции</p>
+        <p>{{ payload.items_count }}</p>
       </article>
-      <article class="panel">
-        <p class="metric-label">Единиц</p>
-        <p class="metric-value">{{ payload.total_quantity }}</p>
+      <article>
+        <p>Единиц</p>
+        <p>{{ payload.total_quantity }}</p>
       </article>
     </section>
 
-    <section class="section {% if not payload.latest_refund %}hidden{% endif %}" data-refund-panel>
-      <div class="notice">
-        <p class="notice-title">Возврат по заказу</p>
-        <p class="notice-value" data-refund-number>{% if payload.latest_refund %}{{ payload.latest_refund.number }}{% endif %}</p>
-        <div class="notice-meta">
+    <section class="{% if not payload.latest_refund %} hidden {% endif %}" data-refund-panel>
+      <div>
+        <p>Возврат по заказу</p>
+        <p  data-refund-number>{% if payload.latest_refund %}{{ payload.latest_refund.number }}{% endif %}</p>
+        <div>
           <p>Время: <span data-refund-time>{% if payload.latest_refund %}{{ payload.latest_refund.processed_at|date:"d.m.Y H:i" }}{% endif %}</span></p>
           <p>Статус оплаты: <span data-refund-payment-status>{{ order.get_payment_status_display }}</span></p>
           <p>Чек оплаты остается доступен как история проведенной операции.</p>
@@ -279,37 +279,37 @@
       </div>
     </section>
 
-    <section class="section">
-      <h2 class="section-title">Состав оплаченного заказа</h2>
-      <div class="items">
+    <section>
+      <h2>Состав оплаченного заказа</h2>
+      <div>
         {% for item in payload.items %}
-          <article class="item">
-            <div class="row">
+          <article>
+            <div>
               <div>
-                <p class="name">{{ item.menu_item_name }}</p>
-                <p class="details">{{ item.quantity }} шт • {{ item.unit_price }} ₽ за единицу</p>
+                <p>{{ item.menu_item_name }}</p>
+                <p>{{ item.quantity }} шт • {{ item.unit_price }} ₽ за единицу</p>
               </div>
-              <div class="amount">{{ item.line_total }} ₽</div>
+              <div>{{ item.line_total }} ₽</div>
             </div>
           </article>
         {% endfor %}
       </div>
     </section>
 
-    <section class="section">
-      <h2 class="section-title">Короткие ссылки</h2>
-      <div class="grid">
-        <article class="panel">
-          <p class="metric-label">Статус</p>
-          <p class="mt-3 break-all text-sm font-semibold text-brand-700">{{ public_links.status_short_path }}</p>
-          <div class="mt-4 rounded-2xl bg-white p-2">
+    <section>
+      <h2>Короткие ссылки</h2>
+      <div class="stack">
+        <article>
+          <p>Статус</p>
+          <p class="positive">{{ public_links.status_short_path }}</p>
+          <div class="sheet">
             {{ public_links.status_qr_svg|safe }}
           </div>
         </article>
-        <article class="panel">
-          <p class="metric-label">Чек</p>
-          <p class="mt-3 break-all text-sm font-semibold text-brand-700">{{ public_links.receipt_short_path }}</p>
-          <div class="mt-4 rounded-2xl bg-white p-2">
+        <article>
+          <p>Чек</p>
+          <p class="positive">{{ public_links.receipt_short_path }}</p>
+          <div class="sheet">
             {{ public_links.receipt_qr_svg|safe }}
           </div>
         </article>

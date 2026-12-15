@@ -8,36 +8,36 @@
 
 {% block backoffice_content %}
 <div data-backoffice-live-root data-live-url="{{ backoffice_live_url }}" data-ws-path="{{ backoffice_live_ws_path }}">
-  <section class="mt-6 flex flex-wrap items-center gap-3">
-    <a href="{{ export_csv_url }}" class="rounded-2xl border border-stone-300 bg-white px-5 py-3 text-sm font-semibold uppercase tracking-[0.12em] text-stone-700 transition hover:border-brand-500 hover:text-brand-700">
+  <section class="cluster">
+    <a href="{{ export_csv_url }}" class="eyebrow positive">
       Экспорт CSV
     </a>
-    <a href="{{ export_xlsx_url }}" class="rounded-2xl border border-stone-300 bg-white px-5 py-3 text-sm font-semibold uppercase tracking-[0.12em] text-stone-700 transition hover:border-brand-500 hover:text-brand-700">
+    <a href="{{ export_xlsx_url }}" class="eyebrow positive">
       Экспорт XLSX
     </a>
-    <span data-live-status class="rounded-full border border-brand-500/20 bg-brand-50 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-brand-700">
+    <span data-live-status class="fine eyebrow positive tag">
       live sync
     </span>
   </section>
 
-  <div class="mt-6" data-kitchen-metrics>
+  <div  data-kitchen-metrics>
     {% include "core/partials/backoffice_kitchen_metrics.html" %}
   </div>
 
-  <section class="mt-6 grid gap-6 xl:grid-cols-[1.2fr_0.8fr]">
+  <section class="cards">
     <div data-kitchen-active>
       {% include "core/partials/backoffice_kitchen_active_orders.html" %}
     </div>
 
-    <div class="space-y-6">
-      <section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
-        <h2 class="text-2xl font-semibold text-ink-900">Логика статусов</h2>
-        <div class="mt-5 space-y-3 text-sm leading-6 text-stone-700">
-          <p class="rounded-3xl border border-stone-200/70 bg-stone-50/80 px-4 py-3">`Новый` — заказ создан, но может ждать подтверждения оплаты.</p>
-          <p class="rounded-3xl border border-stone-200/70 bg-stone-50/80 px-4 py-3">`Оплачен` — заказ принят и готов к старту на кухне.</p>
-          <p class="rounded-3xl border border-stone-200/70 bg-stone-50/80 px-4 py-3">`Готовится` — бариста взял заказ в работу.</p>
-          <p class="rounded-3xl border border-stone-200/70 bg-stone-50/80 px-4 py-3">`Готов` — можно выдавать гостю.</p>
-          <p class="rounded-3xl border border-stone-200/70 bg-stone-50/80 px-4 py-3">`Выдан` — заказ завершен и уходит в историю.</p>
+    <div class="stack">
+      <section class="sheet">
+        <h2 class="figure">Логика статусов</h2>
+        <div class="stack">
+          <p>`Новый` — заказ создан, но может ждать подтверждения оплаты.</p>
+          <p>`Оплачен` — заказ принят и готов к старту на кухне.</p>
+          <p>`Готовится` — бариста взял заказ в работу.</p>
+          <p>`Готов` — можно выдавать гостю.</p>
+          <p>`Выдан` — заказ завершен и уходит в историю.</p>
         </div>
       </section>
 
@@ -75,9 +75,9 @@
       function setStatus(text, theme = "brand") {
         if (!statusNode) return;
         const classNameByTheme = {
-          brand: "rounded-full border border-brand-500/20 bg-brand-50 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-brand-700",
-          muted: "rounded-full border border-stone-300 bg-white px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-stone-600",
-          warning: "rounded-full border border-accent-500/20 bg-accent-500/10 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-accent-700",
+          brand: "tag positive",
+          muted: "tag fine",
+          warning: "tag warning",
         };
         statusNode.className = classNameByTheme[theme] || classNameByTheme.brand;
         statusNode.textContent = text;
