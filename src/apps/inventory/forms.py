@@ -6,14 +6,8 @@ from django.utils import timezone
 
 from apps.inventory.models import Ingredient, StockBatch, StockMovement, StocktakeLine, Supplier
 
-FIELD_CLASS = (
-    "w-full rounded-2xl border border-stone-300/70 bg-white px-4 py-3 text-sm text-ink-900 "
-    "shadow-sm outline-none transition focus:border-brand-500"
-)
-TEXTAREA_CLASS = (
-    "w-full rounded-2xl border border-stone-300/70 bg-white px-4 py-3 text-sm text-ink-900 "
-    "shadow-sm outline-none transition focus:border-brand-500"
-)
+FIELD_CLASS = "field"
+TEXTAREA_CLASS = "field"
 
 
 class StockReceiptForm(forms.ModelForm):

@@ -1,6 +1,5 @@
 from apps.staff.models import EmployeeProfile
 
-DEMO_PASSWORD = "freshbalance123"
 DEMO_ACCOUNTS = [
     {
         "username": "director",

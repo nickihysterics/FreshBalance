@@ -36,7 +36,6 @@ INSTALLED_APPS = [
     "apps.inventory.apps.InventoryConfig",
     "apps.menu.apps.MenuConfig",
     "apps.orders.apps.OrdersConfig",
-    "django_tailwind_cli",
 ]
 
 MIDDLEWARE = [
@@ -103,12 +102,6 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 STATICFILES_DIRS = [BASE_DIR / "assets"]
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
-TAILWIND_CLI_VERSION = env("TAILWIND_CLI_VERSION", default="4.2.2")
-TAILWIND_CLI_PATH = env("TAILWIND_CLI_PATH", default=".django_tailwind_cli")
-TAILWIND_CLI_SRC_CSS = "src/workspace/tailwind.src.css"
-TAILWIND_CLI_DIST_CSS = "css/tailwind.css"
-TAILWIND_CLI_WATCH_MODE = env("TAILWIND_CLI_WATCH_MODE", default="")
-TAILWIND_CLI_POLL_INTERVAL = env.float("TAILWIND_CLI_POLL_INTERVAL", default=1.0)
 
 STORAGES = {
     "default": {

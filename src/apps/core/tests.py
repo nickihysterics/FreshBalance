@@ -1,6 +1,5 @@
 import csv
 import io
-import os
 import tempfile
 from datetime import timedelta
 from decimal import Decimal
@@ -11,20 +10,13 @@ from asgiref.sync import async_to_sync, sync_to_async
 from channels.testing import WebsocketCommunicator
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.core.management import CommandError
-from django.core.management import call_command
+from django.core.management import CommandError, call_command
 from django.test import TestCase
 from django.test.utils import override_settings
 from django.urls import reverse
 from django.utils import timezone
-from django_tailwind_cli.config import CSSEntry
 from openpyxl import load_workbook
 
-from apps.core.management.commands.tailwind import (
-    _iter_tailwind_source_files,
-    _should_rebuild_entry,
-    _write_source_fingerprint,
-)
 from apps.core.models import (
     ActionLog,
     BackofficeAlertAcknowledgement,
@@ -56,6 +48,18 @@ from workspace.asgi import application
 
 
 class CoreViewTests(TestCase):
+    def test_order_shows_phone_error(self):
+        response = self.client.post(
+            reverse("home"), {"customer_name": "Иван", "phone": "1" * 33}
+        )
+        self.assertContains(response, 'for="id_phone"')
+        self.assertContains(response, response.context["form"].errors["phone"][0])
+
+    @override_settings(ENVIRONMENT="production")
+    def test_demo_seed_rejects_production(self):
+        with self.assertRaisesMessage(CommandError, "production"):
+            call_command("seed_demo_data", months=1)
+
     def test_home_page_is_available(self):
         response = self.client.get(reverse("home"))
 
@@ -141,93 +145,18 @@ class CoreViewTests(TestCase):
             self.assertTrue((apps_root / "apps" / "sampleapp" / "apps.py").exists())
             self.assertTrue((apps_root / "apps" / "sampleapp" / "migrations" / "__init__.py").exists())
 
-    def test_tailwind_rebuilds_when_template_is_newer_than_output(self):
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            base_dir = Path(tmp_dir)
-            src_css = base_dir / "src" / "workspace" / "tailwind.src.css"
-            dist_css = base_dir / "assets" / "css" / "tailwind.css"
-            template = base_dir / "src" / "apps" / "sampleapp" / "templates" / "sampleapp" / "page.html"
-            entry = CSSEntry("tailwind", src_css, dist_css, "css/tailwind.css")
+    def test_local_assets_resolve(self):
+        from django.contrib.staticfiles import finders
 
-            src_css.parent.mkdir(parents=True, exist_ok=True)
-            dist_css.parent.mkdir(parents=True, exist_ok=True)
-            template.parent.mkdir(parents=True, exist_ok=True)
+        for asset in ("site.css", "site.js", "mark.svg"):
+            with self.subTest(asset=asset):
+                self.assertTrue(finders.find(asset))
 
-            src_css.write_text('@import "tailwindcss";\n')
-            dist_css.write_text("built")
-            template.write_text('<div class="text-brand-700"></div>\n')
-
-            self.assertTrue(_should_rebuild_entry(base_dir, entry))
-
-    def test_tailwind_skips_rebuild_when_output_is_newest(self):
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            base_dir = Path(tmp_dir)
-            src_css = base_dir / "src" / "workspace" / "tailwind.src.css"
-            dist_css = base_dir / "assets" / "css" / "tailwind.css"
-            template = base_dir / "templates" / "base.html"
-            entry = CSSEntry("tailwind", src_css, dist_css, "css/tailwind.css")
-
-            src_css.parent.mkdir(parents=True, exist_ok=True)
-            dist_css.parent.mkdir(parents=True, exist_ok=True)
-            template.parent.mkdir(parents=True, exist_ok=True)
-
-            src_css.write_text('@import "tailwindcss";\n')
-            template.write_text('<div class="text-brand-700"></div>\n')
-            dist_css.write_text("built")
-            _write_source_fingerprint(base_dir, entry)
-
-            newest_time = dist_css.stat().st_mtime_ns + 2_000_000_000
-            older_time = dist_css.stat().st_mtime_ns - 2_000_000_000
-            src_css.touch()
-            template.touch()
-            dist_css.touch()
-            os.utime(src_css, ns=(older_time, older_time))
-            os.utime(template, ns=(older_time, older_time))
-            os.utime(dist_css, ns=(newest_time, newest_time))
-
-            self.assertFalse(_should_rebuild_entry(base_dir, entry))
-
-    def test_tailwind_watch_sources_exclude_generated_output(self):
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            base_dir = Path(tmp_dir)
-            src_css = base_dir / "src" / "workspace" / "tailwind.src.css"
-            dist_css = base_dir / "assets" / "css" / "tailwind.css"
-            template = base_dir / "templates" / "base.html"
-            entry = CSSEntry("tailwind", src_css, dist_css, "css/tailwind.css")
-
-            src_css.parent.mkdir(parents=True, exist_ok=True)
-            dist_css.parent.mkdir(parents=True, exist_ok=True)
-            template.parent.mkdir(parents=True, exist_ok=True)
-
-            src_css.write_text('@import "tailwindcss";\n')
-            dist_css.write_text("built")
-            template.write_text('<div class="text-brand-700"></div>\n')
-
-            watched_files = _iter_tailwind_source_files(base_dir, entry)
-
-            self.assertIn(src_css.resolve(), watched_files)
-            self.assertIn(template.resolve(), watched_files)
-            self.assertNotIn(dist_css.resolve(), watched_files)
-
-    def test_tailwind_rebuilds_when_fingerprint_is_stale(self):
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            base_dir = Path(tmp_dir)
-            src_css = base_dir / "src" / "workspace" / "tailwind.src.css"
-            dist_css = base_dir / "assets" / "css" / "tailwind.css"
-            template = base_dir / "templates" / "base.html"
-            entry = CSSEntry("tailwind", src_css, dist_css, "css/tailwind.css")
-
-            src_css.parent.mkdir(parents=True, exist_ok=True)
-            dist_css.parent.mkdir(parents=True, exist_ok=True)
-            template.parent.mkdir(parents=True, exist_ok=True)
-
-            src_css.write_text('@import "tailwindcss";\n')
-            template.write_text('<div class="text-brand-700"></div>\n')
-            dist_css.write_text("built")
-            _write_source_fingerprint(base_dir, entry)
-            template.write_text('<div class="text-brand-500"></div>\n')
-
-            self.assertTrue(_should_rebuild_entry(base_dir, entry))
+    def test_page_loads_native_assets(self):
+        response = self.client.get(reverse("frontend_test"))
+        self.assertContains(response, "/static/site.css")
+        self.assertContains(response, "/static/site.js")
+        self.assertNotContains(response, "src/main.jsx")
 
 
 class BackofficeFlowTests(TestCase):

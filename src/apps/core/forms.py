@@ -10,10 +10,7 @@ from apps.inventory.models import StocktakeSession
 from apps.orders.models import CustomerOrder
 from apps.staff.access import get_role_label
 
-FIELD_CLASS = (
-    "w-full rounded-2xl border border-stone-300/70 bg-white px-4 py-3 text-sm text-ink-900 "
-    "shadow-sm outline-none transition focus:border-brand-500"
-)
+FIELD_CLASS = "field"
 
 
 class StaffChoiceField(forms.ModelChoiceField):

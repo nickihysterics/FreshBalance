@@ -1,12 +1,14 @@
 from __future__ import annotations
 
+import os
 import random
 from collections import Counter, defaultdict
 from datetime import datetime, time, timedelta
 from decimal import Decimal
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
 
@@ -32,7 +34,7 @@ from apps.orders.services import (
     refund_order_item,
     transition_order_status,
 )
-from apps.staff.demo import DEMO_ACCOUNTS, DEMO_PASSWORD
+from apps.staff.demo import DEMO_ACCOUNTS
 from apps.staff.models import EmployeeProfile
 
 ZERO = Decimal("0.00")
@@ -55,6 +57,11 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **options):
+        if settings.ENVIRONMENT not in {"local", "test"}:
+            raise CommandError("Демо-данные запрещены в production.")
+        self.demo_password = os.environ.get("FRESH_DEMO_PASSWORD")
+        if not self.demo_password:
+            raise CommandError("Задайте FRESH_DEMO_PASSWORD в локальном окружении.")
         self.today = timezone.localdate()
         self.months = max(int(options["months"]), 1)
         self.random = random.Random(20260420)
@@ -81,9 +88,6 @@ class Command(BaseCommand):
                 f"смен: {ShiftSession.objects.count()}."
             )
         )
-        self.stdout.write("Демо-аккаунты сотрудников:")
-        for account in DEMO_ACCOUNTS:
-            self.stdout.write(f"  {account['username']} / {DEMO_PASSWORD} ({account['role'].label})")
 
     def _reset_operational_data(self):
         ActionLog.objects.all().delete()
@@ -325,7 +329,7 @@ class Command(BaseCommand):
             user.last_name = account["last_name"]
             user.is_active = True
             user.is_staff = True
-            user.set_password(DEMO_PASSWORD)
+            user.set_password(self.demo_password)
             user.save()
             EmployeeProfile.objects.update_or_create(
                 user=user,
@@ -689,7 +693,6 @@ class Command(BaseCommand):
         charges = [payment for payment in payments if payment.is_charge]
         refunds = [payment for payment in payments if payment.is_refund]
         charge_times = [created_at + timedelta(minutes=5 + index * 7) for index, _ in enumerate(charges)]
-        refund_times = [final_time if refunds else None]
 
         for index, payment in enumerate(charges):
             processed_at = charge_times[index]
@@ -1097,8 +1100,6 @@ class Command(BaseCommand):
         source_counter = defaultdict(lambda: {"orders_count": 0, "paid_count": 0})
         payment_status_counter = defaultdict(lambda: {"orders_count": 0, "total_amount": ZERO})
         item_counter = Counter()
-        desk_total = ZERO
-        kitchen_total = ZERO
         cash_sales_total = ZERO
         cashless_sales_total = ZERO
         cash_refunds_total = ZERO

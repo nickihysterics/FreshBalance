@@ -1,10 +1,7 @@
 from django import forms
 from django.contrib.auth.forms import AuthenticationForm
 
-FIELD_CLASS = (
-    "w-full rounded-2xl border border-stone-300/70 bg-white px-4 py-3 text-sm text-ink-900 "
-    "shadow-sm outline-none transition focus:border-brand-500"
-)
+FIELD_CLASS = "field"
 
 
 class StaffAuthenticationForm(AuthenticationForm):

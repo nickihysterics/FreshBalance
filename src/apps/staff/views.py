@@ -6,7 +6,6 @@ from django.shortcuts import redirect
 from django.views.decorators.http import require_POST
 
 from apps.staff.access import get_default_backoffice_url, get_role_label, user_has_backoffice_access
-from apps.staff.demo import DEMO_ACCOUNTS, DEMO_PASSWORD
 from apps.staff.forms import StaffAuthenticationForm
 
 
@@ -42,14 +41,6 @@ class StaffLoginView(LoginView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context["project_name"] = settings.PROJECT_NAME
-        context["demo_accounts"] = [
-            {
-                "username": account["username"],
-                "password": DEMO_PASSWORD,
-                "role_label": account["role"].label,
-            }
-            for account in DEMO_ACCOUNTS
-        ]
         return context
 
 

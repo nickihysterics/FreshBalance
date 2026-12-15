@@ -1,8 +1,4 @@
 import os
-import re
-import subprocess
-import sys
-from pathlib import Path
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -27,7 +23,6 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         call_command("migrate", interactive=False)
-        self.build_tailwind()
 
         if options["skip_collectstatic"] or settings.DEBUG:
             self.stdout.write("Skipping collectstatic in debug/local mode.")
@@ -40,27 +35,6 @@ class Command(BaseCommand):
             self.ensure_superuser()
 
         self.stdout.write(self.style.SUCCESS("Project bootstrap completed."))
-
-    def build_tailwind(self):
-        manage_py = Path(settings.APPS_DIR) / "manage.py"
-        subprocess.run(
-            [sys.executable, str(manage_py), "tailwind", "build"],
-            check=True,
-            cwd=settings.APPS_DIR,
-        )
-        self.sanitize_tailwind_output()
-
-    def sanitize_tailwind_output(self):
-        dist_css = Path(settings.BASE_DIR) / "assets" / settings.TAILWIND_CLI_DIST_CSS
-        if not dist_css.exists():
-            return
-
-        css = dist_css.read_text(encoding="utf-8")
-        sanitized = re.sub(r"^/\*![\s\S]*?\*/\s*", "", css, count=1)
-        if sanitized == css:
-            return
-
-        dist_css.write_text(sanitized, encoding="utf-8")
 
     def ensure_superuser(self):
         username = os.getenv("DJANGO_SUPERUSER_USERNAME")
