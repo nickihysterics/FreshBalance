@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "workspace"
 version = "0.1.0"
-description = "Reusable Docker-first Django template with Redis, Celery, and Tailwind."
+description = "FreshBalance · Django"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
@@ -13,7 +13,6 @@ dependencies = [
     "channels-redis>=4.2,<5.0",
     "Django>=5.1,<6.0",
     "celery[redis]>=5.4,<6.0",
-    "django-tailwind-cli>=4.5,<5.0",
     "django-environ>=0.11,<0.13",
     "flower>=2.0,<3.0",
     "gunicorn>=22.0,<24.0",

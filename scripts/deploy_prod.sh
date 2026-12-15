@@ -7,7 +7,6 @@ DEPLOY_BRANCH="${DEPLOY_BRANCH:-deploy/prod}"
 LOCAL_BRANCH="${LOCAL_BRANCH:-deploy-prod}"
 BASE_URL="${BASE_URL:-http://127.0.0.1:18120}"
 SEED_DEMO_DATA_ON_DEPLOY="${SEED_DEMO_DATA_ON_DEPLOY:-0}"
-SEED_DEMO_MONTHS="${SEED_DEMO_MONTHS:-3}"
 
 COMPOSE_CMD=(
   docker compose
@@ -75,14 +74,10 @@ run_preflight() {
   "${COMPOSE_CMD[@]}" exec -T web python manage.py preflight_release --skip-deploy-check
 }
 
-maybe_seed_demo_data() {
-  if [[ "${SEED_DEMO_DATA_ON_DEPLOY}" != "1" ]]; then
-    return 0
-  fi
-
-  log "Refreshing demo dataset for ${SEED_DEMO_MONTHS} months"
-  "${COMPOSE_CMD[@]}" exec -T web python manage.py seed_demo_data --reset --months "${SEED_DEMO_MONTHS}"
-}
+if [[ "$SEED_DEMO_DATA_ON_DEPLOY" == "1" ]]; then
+  log "Demo seeding is restricted to local and test environments"
+  exit 1
+fi
 
 cd "$REPO_DIR"
 
@@ -128,7 +123,6 @@ git clean -fdx -e .env -e media/
 
 "${COMPOSE_CMD[@]}" up -d --build --remove-orphans
 run_preflight
-maybe_seed_demo_data
 
 assert_code "/" "200"
 assert_code "/health/" "200"
@@ -138,4 +132,3 @@ assert_code "/backoffice/" "302"
 assert_code "/this-route-does-not-exist" "404"
 
 log "Deploy completed"
-

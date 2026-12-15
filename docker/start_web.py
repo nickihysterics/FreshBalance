@@ -8,7 +8,7 @@ def main() -> None:
     if os.getenv("DJANGO_ENV", "local") == "local":
         os.execvp(
             "python",
-            ["python", "manage.py", "tailwind", "runserver", "0.0.0.0:8000"],
+            ["python", "manage.py", "runserver", "0.0.0.0:8000"],
         )
 
     project_package = os.getenv("DJANGO_PROJECT_PACKAGE", "workspace")

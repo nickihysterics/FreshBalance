@@ -17,8 +17,11 @@ __pycache__/
 venv/
 media/
 staticfiles/
-.django_tailwind_cli/
 celerybeat-schedule
 src/celerybeat-schedule
 .idea/
 .vscode/
+
+/.agents/stack-context.md
+
+!.env.example

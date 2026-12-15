@@ -50,6 +50,3 @@ test:
 
 lint:
 	$(DOCKER) exec -T web sh -lc "cd /app && ruff check src scripts do.py"
-
-tailwind-build:
-	$(DOCKER) exec -T web python manage.py tailwind build --force

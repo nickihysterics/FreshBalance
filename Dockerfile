@@ -2,8 +2,7 @@ FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1 \
-    TAILWIND_CLI_PATH=/opt/django_tailwind_cli
+    PIP_NO_CACHE_DIR=1
 
 WORKDIR /app
 
@@ -18,7 +17,6 @@ COPY templates /app/templates
 COPY docker /app/docker
 RUN pip install --upgrade pip setuptools wheel && pip install -e '.[dev]'
 
-RUN python /app/manage.py tailwind download_cli
 
 COPY . /app
 
