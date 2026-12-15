@@ -180,12 +180,12 @@
   </style>
 </head>
 <body>
-  <main class="page">
-    <section class="topbar">
+  <main>
+    <section>
       <div>
-        <p class="brand">{{ project_name }}</p>
+        <p>{{ project_name }}</p>
         <h1>Итоги смены {{ closure.number }}</h1>
-        <div class="meta">
+        <div>
           {% if closure.shift_session %}
             <p>Смена: {{ closure.shift_session.number }}</p>
           {% endif %}
@@ -198,180 +198,180 @@
         </div>
       </div>
 
-      <div class="print-actions">
-        <button class="button" type="button" onclick="window.print()">Печать</button>
-        <a class="button" href="{% url 'backoffice_shift_close' %}?closure={{ closure.number }}">К закрытию смены</a>
+      <div>
+        <button  type="button" onclick="window.print()">Печать</button>
+        <a  href="{% url 'backoffice_shift_close' %}?closure={{ closure.number }}">К закрытию смены</a>
       </div>
     </section>
 
-    <section class="grid summary-grid">
-      <article class="panel">
-        <p class="metric-label">Заказы</p>
-        <p class="metric-value">{{ closure.orders_count }}</p>
+    <section class="stack">
+      <article>
+        <p>Заказы</p>
+        <p>{{ closure.orders_count }}</p>
       </article>
-      <article class="panel">
-        <p class="metric-label">Выручка</p>
-        <p class="metric-value">{{ closure.revenue_total }} ₽</p>
+      <article>
+        <p>Выручка</p>
+        <p>{{ closure.revenue_total }} ₽</p>
       </article>
-      <article class="panel">
-        <p class="metric-label">Оплачено</p>
-        <p class="metric-value">{{ closure.paid_orders_count }}</p>
+      <article>
+        <p>Оплачено</p>
+        <p>{{ closure.paid_orders_count }}</p>
       </article>
-      <article class="panel">
-        <p class="metric-label">Не оплачено</p>
-        <p class="metric-value">{{ closure.pending_payment_orders_count }}</p>
+      <article>
+        <p>Не оплачено</p>
+        <p>{{ closure.pending_payment_orders_count }}</p>
       </article>
-      <article class="panel">
-        <p class="metric-label">Старт кассы</p>
-        <p class="metric-value">{{ closure.opening_cash_amount }} ₽</p>
+      <article>
+        <p>Старт кассы</p>
+        <p>{{ closure.opening_cash_amount }} ₽</p>
       </article>
-      <article class="panel">
-        <p class="metric-label">Наличные продажи</p>
-        <p class="metric-value">{{ closure.cash_sales_total }} ₽</p>
+      <article>
+        <p>Наличные продажи</p>
+        <p>{{ closure.cash_sales_total }} ₽</p>
       </article>
-      <article class="panel">
-        <p class="metric-label">Безнал</p>
-        <p class="metric-value">{{ closure.cashless_sales_total }} ₽</p>
+      <article>
+        <p>Безнал</p>
+        <p>{{ closure.cashless_sales_total }} ₽</p>
       </article>
-      <article class="panel">
-        <p class="metric-label">Операции кассы</p>
-        <p class="metric-value">{{ closure.cash_operations_total }} ₽</p>
+      <article>
+        <p>Операции кассы</p>
+        <p>{{ closure.cash_operations_total }} ₽</p>
       </article>
-      <article class="panel">
-        <p class="metric-label">Расчет кассы</p>
-        <p class="metric-value">{{ closure.expected_cash_amount }} ₽</p>
+      <article>
+        <p>Расчет кассы</p>
+        <p>{{ closure.expected_cash_amount }} ₽</p>
       </article>
-      <article class="panel">
-        <p class="metric-label">Факт кассы</p>
-        <p class="metric-value">{{ closure.actual_cash_amount }} ₽</p>
+      <article>
+        <p>Факт кассы</p>
+        <p>{{ closure.actual_cash_amount }} ₽</p>
       </article>
-      <article class="panel">
-        <p class="metric-label">Расхождение кассы</p>
-        <p class="metric-value">{{ closure.cash_variance_amount }} ₽</p>
+      <article>
+        <p>Расхождение кассы</p>
+        <p>{{ closure.cash_variance_amount }} ₽</p>
       </article>
-      <article class="panel">
-        <p class="metric-label">Выдано</p>
-        <p class="metric-value">{{ closure.completed_orders_count }}</p>
+      <article>
+        <p>Выдано</p>
+        <p>{{ closure.completed_orders_count }}</p>
       </article>
-      <article class="panel">
-        <p class="metric-label">Возвраты</p>
-        <p class="metric-value">{{ closure.refunded_orders_count }}</p>
+      <article>
+        <p>Возвраты</p>
+        <p>{{ closure.refunded_orders_count }}</p>
       </article>
-      <article class="panel">
-        <p class="metric-label">Списания</p>
-        <p class="metric-value">{{ closure.writeoff_events_count }}</p>
+      <article>
+        <p>Списания</p>
+        <p>{{ closure.writeoff_events_count }}</p>
       </article>
-      <article class="panel">
-        <p class="metric-label">Расхождения</p>
-        <p class="metric-value">{{ closure.stocktake_discrepancy_lines_count }}</p>
+      <article>
+        <p>Расхождения</p>
+        <p>{{ closure.stocktake_discrepancy_lines_count }}</p>
       </article>
     </section>
 
-    <section class="grid two-col">
-      <div class="subgrid">
-        <article class="panel">
+    <section class="stack">
+      <div>
+        <article>
           <h2>Кассовая дисциплина</h2>
-          <p class="hint">Средний чек: {{ closure.average_check }} ₽</p>
-          <div class="section">
-            <h3 class="section-title">Статусы оплаты</h3>
-            <div class="list">
+          <p>Средний чек: {{ closure.average_check }} ₽</p>
+          <div>
+            <h3>Статусы оплаты</h3>
+            <div>
               {% for item in closure.payment_summary %}
-                <article class="list-item">
-                  <div class="row">
+                <article>
+                  <div>
                     <strong>{{ item.label }}</strong>
                     <span>{{ item.orders_count }} заказов</span>
                   </div>
-                  <p class="hint">Сумма {{ item.total_amount }} ₽</p>
+                  <p>Сумма {{ item.total_amount }} ₽</p>
                 </article>
               {% empty %}
-                <article class="list-item">
-                  <p class="hint">Данных по оплатам нет.</p>
+                <article>
+                  <p>Данных по оплатам нет.</p>
                 </article>
               {% endfor %}
             </div>
           </div>
 
-          <div class="section">
-            <h3 class="section-title">Способы оплаты</h3>
-            <div class="list">
+          <div>
+            <h3>Способы оплаты</h3>
+            <div>
               {% for item in closure.payment_method_summary %}
-                <article class="list-item">
-                  <div class="row">
+                <article>
+                  <div>
                     <strong>{{ item.label }}</strong>
                     <span>{{ item.net_total }} ₽</span>
                   </div>
-                  <p class="hint">
+                  <p>
                     Оплачено {{ item.paid_orders_count }} • {{ item.paid_total }} ₽
                     {% if item.refunded_orders_count %}<br>Возвраты {{ item.refunded_orders_count }} • {{ item.refunded_total }} ₽{% endif %}
                   </p>
                 </article>
               {% empty %}
-                <article class="list-item">
-                  <p class="hint">Способы оплаты не зафиксированы.</p>
+                <article>
+                  <p>Способы оплаты не зафиксированы.</p>
                 </article>
               {% endfor %}
             </div>
           </div>
 
-          <div class="section">
-            <h3 class="section-title">Источники заказов</h3>
-            <div class="list">
+          <div>
+            <h3>Источники заказов</h3>
+            <div>
               {% for item in closure.source_summary %}
-                <article class="list-item">
-                  <div class="row">
+                <article>
+                  <div>
                     <strong>{{ item.label }}</strong>
                     <span>{{ item.orders_count }} заказов</span>
                   </div>
-                  <p class="hint">Оплачено {{ item.paid_count }}</p>
+                  <p>Оплачено {{ item.paid_count }}</p>
                 </article>
               {% empty %}
-                <article class="list-item">
-                  <p class="hint">Источников заказов нет.</p>
+                <article>
+                  <p>Источников заказов нет.</p>
                 </article>
               {% endfor %}
             </div>
           </div>
         </article>
 
-        <article class="panel">
+        <article>
           <h2>Стойка и официанты</h2>
           {% if closure.top_menu_item_name %}
-            <p class="hint">Топ-позиция: {{ closure.top_menu_item_name }} • {{ closure.top_menu_item_quantity }} шт</p>
+            <p>Топ-позиция: {{ closure.top_menu_item_name }} • {{ closure.top_menu_item_quantity }} шт</p>
           {% endif %}
-          <div class="section">
-            <h3 class="section-title">Назначенный состав смены</h3>
-            <div class="list">
+          <div>
+            <h3>Назначенный состав смены</h3>
+            <div>
               {% for item in closure.assigned_staff_summary %}
-                <article class="list-item">
-                  <div class="row">
+                <article>
+                  <div>
                     <strong>{{ item.name }}</strong>
                     <span>{{ item.username }}</span>
                   </div>
-                  <p class="hint">{% if item.role_label %}{{ item.role_label }}{% else %}Сотрудник{% endif %}</p>
+                  <p>{% if item.role_label %}{{ item.role_label }}{% else %}Сотрудник{% endif %}</p>
                 </article>
               {% empty %}
-                <article class="list-item">
-                  <p class="hint">Состав смены не был зафиксирован.</p>
+                <article>
+                  <p>Состав смены не был зафиксирован.</p>
                 </article>
               {% endfor %}
             </div>
           </div>
-          <div class="section">
-            <h3 class="section-title">Сотрудники стойки</h3>
-            <div class="list">
+          <div>
+            <h3>Сотрудники стойки</h3>
+            <div>
               {% for item in closure.desk_staff_summary %}
-                <article class="list-item">
-                  <div class="row">
+                <article>
+                  <div>
                     <strong>{{ item.name }}</strong>
                     <span>{{ item.orders_count }} заказов</span>
                   </div>
-                  <p class="hint">
+                  <p>
                     {% if item.role_label %}{{ item.role_label }} • {% endif %}Оплачено {{ item.paid_orders_count }} • На сумму {{ item.revenue_total }} ₽
                   </p>
                 </article>
               {% empty %}
-                <article class="list-item">
-                  <p class="hint">Данных по сотрудникам стойки нет.</p>
+                <article>
+                  <p>Данных по сотрудникам стойки нет.</p>
                 </article>
               {% endfor %}
             </div>
@@ -379,52 +379,52 @@
         </article>
       </div>
 
-      <div class="subgrid">
-        <article class="panel">
+      <div>
+        <article>
           <h2>Кухня</h2>
-          <div class="list">
+          <div>
             {% for item in closure.kitchen_staff_summary %}
-              <article class="list-item">
-                <div class="row">
+              <article>
+                <div>
                   <strong>{{ item.name }}</strong>
                   <span>{{ item.orders_count }} заказов</span>
                 </div>
-                <p class="hint">
+                <p>
                   {% if item.role_label %}{{ item.role_label }} • {% endif %}Оплачено {{ item.paid_orders_count }} • На сумму {{ item.handled_total }} ₽
                 </p>
               </article>
             {% empty %}
-              <article class="list-item">
-                <p class="hint">Кухонная атрибуция за смену не зафиксирована.</p>
+              <article>
+                <p>Кухонная атрибуция за смену не зафиксирована.</p>
               </article>
             {% endfor %}
           </div>
         </article>
 
-        <article class="panel">
+        <article>
           <h2>Кассовые операции</h2>
-          <div class="list">
+          <div>
             {% for item in closure.cash_operation_summary %}
-              <article class="list-item">
-                <div class="row">
+              <article>
+                <div>
                   <strong>{{ item.label }}</strong>
                   <span>{{ item.delta_total }} ₽</span>
                 </div>
-                <p class="hint">
+                <p>
                   Операций {{ item.operations_count }} • вход {{ item.incoming_total }} ₽ • выход {{ item.outgoing_total }} ₽
                 </p>
               </article>
             {% empty %}
-              <article class="list-item">
-                <p class="hint">Кассовых операций по смене не было.</p>
+              <article>
+                <p>Кассовых операций по смене не было.</p>
               </article>
             {% endfor %}
           </div>
         </article>
 
-        <article class="panel">
+        <article>
           <h2>Комментарий смены</h2>
-          <p class="hint">{{ closure.comment|default:"Комментарий не добавлен." }}</p>
+          <p>{{ closure.comment|default:"Комментарий не добавлен." }}</p>
         </article>
       </div>
     </section>

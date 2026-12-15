@@ -1,52 +1,52 @@
-<section class="grid gap-6 xl:grid-cols-[1.1fr_0.9fr]">
-  <section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
-    <h2 class="text-2xl font-semibold text-ink-900">Динамика оплат по дням</h2>
-    <div class="mt-5 space-y-3">
+<section class="cards">
+  <section class="sheet">
+    <h2 class="figure">Динамика оплат по дням</h2>
+    <div class="stack">
       {% for day in revenue_by_day %}
-        <article class="rounded-3xl border border-stone-200/70 bg-stone-50/80 p-4">
-          <div class="flex items-center justify-between gap-3">
-            <h3 class="text-base font-semibold text-ink-900">{{ day.day|date:"d.m.Y" }}</h3>
-            <span class="rounded-full bg-white px-3 py-1 text-xs font-semibold uppercase tracking-[0.12em] text-stone-500">
+        <article class="sheet">
+          <div class="cluster spread">
+            <h3>{{ day.day|date:"d.m.Y" }}</h3>
+            <span class="fine eyebrow tag">
               cash-flow {{ day.net_cash_total }} ₽
             </span>
           </div>
-          <p class="mt-2 text-sm text-stone-700">
+          <p>
             Выручка {{ day.revenue_total }} ₽ • наличные {{ day.cash_sales_total }} ₽ • безнал {{ day.cashless_sales_total }} ₽
           </p>
-          <p class="mt-1 text-xs text-stone-500">
+          <p class="fine">
             Оплачено {{ day.paid_orders_count }} • возвраты {{ day.refunded_orders_count }}{% if day.refunds_total %} • на {{ day.refunds_total }} ₽{% endif %}
           </p>
         </article>
       {% empty %}
-        <p class="rounded-3xl border border-dashed border-stone-300 px-4 py-5 text-sm text-stone-600">
+        <p class="sheet">
           Для выбранного периода нет данных по оплатам.
         </p>
       {% endfor %}
     </div>
   </section>
 
-  <section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
-    <h2 class="text-2xl font-semibold text-ink-900">Срез по неделям</h2>
-    <div class="mt-5 space-y-3">
+  <section class="sheet">
+    <h2 class="figure">Срез по неделям</h2>
+    <div class="stack">
       {% for week in revenue_by_week %}
-        <article class="rounded-3xl border border-stone-200/70 bg-stone-50/80 p-4">
-          <div class="flex items-center justify-between gap-3">
-            <h3 class="text-base font-semibold text-ink-900">
+        <article class="sheet">
+          <div class="cluster spread">
+            <h3>
               {{ week.week_start|date:"d.m.Y" }} - {{ week.week_end|date:"d.m.Y" }}
             </h3>
-            <span class="rounded-full bg-white px-3 py-1 text-xs font-semibold uppercase tracking-[0.12em] text-stone-500">
+            <span class="fine eyebrow tag">
               cash-flow {{ week.net_cash_total }} ₽
             </span>
           </div>
-          <p class="mt-2 text-sm text-stone-700">
+          <p>
             Выручка {{ week.revenue_total }} ₽ • наличные {{ week.cash_sales_total }} ₽ • безнал {{ week.cashless_sales_total }} ₽
           </p>
-          <p class="mt-1 text-xs text-stone-500">
+          <p class="fine">
             Оплачено {{ week.paid_orders_count }} • возвраты {{ week.refunded_orders_count }}{% if week.refunds_total %} • на {{ week.refunds_total }} ₽{% endif %}
           </p>
         </article>
       {% empty %}
-        <p class="rounded-3xl border border-dashed border-stone-300 px-4 py-5 text-sm text-stone-600">
+        <p class="sheet">
           Для выбранного периода недельная разбивка пуста.
         </p>
       {% endfor %}

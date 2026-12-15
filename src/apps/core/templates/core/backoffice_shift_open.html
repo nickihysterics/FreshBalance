@@ -8,49 +8,49 @@
 
 {% block backoffice_content %}
 <div data-backoffice-live-root data-live-url="{{ backoffice_live_url }}" data-ws-path="{{ backoffice_live_ws_path }}">
-  <section class="mt-6 flex flex-wrap items-center gap-3">
-    <a href="{{ export_csv_url }}" class="rounded-2xl border border-stone-300 bg-white px-5 py-3 text-sm font-semibold uppercase tracking-[0.12em] text-stone-700 transition hover:border-brand-500 hover:text-brand-700">
+  <section class="cluster">
+    <a href="{{ export_csv_url }}" class="eyebrow positive">
       Экспорт CSV
     </a>
-    <a href="{{ export_xlsx_url }}" class="rounded-2xl border border-stone-300 bg-white px-5 py-3 text-sm font-semibold uppercase tracking-[0.12em] text-stone-700 transition hover:border-brand-500 hover:text-brand-700">
+    <a href="{{ export_xlsx_url }}" class="eyebrow positive">
       Экспорт XLSX
     </a>
-    <span data-live-status class="rounded-full border border-brand-500/20 bg-brand-50 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-brand-700">
+    <span data-live-status class="fine eyebrow positive tag">
       live sync
     </span>
   </section>
 
-  <div class="mt-6" data-shift-open-metrics>
+  <div  data-shift-open-metrics>
     {% include "core/partials/backoffice_shift_open_metrics.html" %}
   </div>
 
-  <div class="mt-6" data-shift-open-success>
+  <div  data-shift-open-success>
     {% include "core/partials/backoffice_shift_open_success.html" %}
   </div>
 
-  <section class="mt-6 grid gap-6 xl:grid-cols-[1.05fr_0.95fr]">
-    <div class="space-y-6">
-      <section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
-        <h2 class="text-2xl font-semibold text-ink-900">Параметры открытия</h2>
+  <section class="cards">
+    <div class="stack">
+      <section class="sheet">
+        <h2 class="figure">Параметры открытия</h2>
 
         {% if active_shift_sessions %}
-          <div class="mt-5 rounded-3xl border border-amber-300/50 bg-amber-50 px-5 py-4 text-sm text-amber-800">
+          <div class="warning">
             Уже есть открытая смена. Сначала закройте ее, чтобы открыть следующую.
           </div>
         {% endif %}
 
-        <form method="post" class="mt-5 space-y-5">
+        <form method="post" class="stack">
           {% csrf_token %}
           <input type="hidden" name="shift_action" value="open_shift">
 
-          <div class="grid gap-4 md:grid-cols-2">
+          <div class="cards">
             <div>
-              <label class="mb-2 block text-xs font-semibold uppercase tracking-[0.12em] text-stone-500" for="{{ form.started_at.id_for_label }}">
+              <label class="fine eyebrow" for="{{ form.started_at.id_for_label }}">
                 {{ form.started_at.label }}
               </label>
               {{ form.started_at }}
               {% if form.started_at.errors %}
-                <div class="mt-2 text-sm text-red-600">
+                <div class="danger">
                   {% for error in form.started_at.errors %}
                     <p>{{ error }}</p>
                   {% endfor %}
@@ -58,12 +58,12 @@
               {% endif %}
             </div>
             <div>
-              <label class="mb-2 block text-xs font-semibold uppercase tracking-[0.12em] text-stone-500" for="{{ form.opening_cash_amount.id_for_label }}">
+              <label class="fine eyebrow" for="{{ form.opening_cash_amount.id_for_label }}">
                 {{ form.opening_cash_amount.label }}
               </label>
               {{ form.opening_cash_amount }}
               {% if form.opening_cash_amount.errors %}
-                <div class="mt-2 text-sm text-red-600">
+                <div class="danger">
                   {% for error in form.opening_cash_amount.errors %}
                     <p>{{ error }}</p>
                   {% endfor %}
@@ -73,38 +73,38 @@
           </div>
 
           <div>
-            <label class="mb-2 block text-xs font-semibold uppercase tracking-[0.12em] text-stone-500" for="{{ form.assigned_staff.id_for_label }}">
+            <label class="fine eyebrow" for="{{ form.assigned_staff.id_for_label }}">
               {{ form.assigned_staff.label }}
             </label>
             {{ form.assigned_staff }}
             {% if form.assigned_staff.errors %}
-              <div class="mt-2 text-sm text-red-600">
+              <div class="danger">
                 {% for error in form.assigned_staff.errors %}
                   <p>{{ error }}</p>
                 {% endfor %}
               </div>
             {% endif %}
-            <p class="mt-2 text-xs text-stone-500">
+            <p class="fine">
               Выберите сотрудников, которые реально работают в этой смене. Эти данные уйдут в snapshot закрытия.
             </p>
           </div>
 
           <div>
-            <label class="mb-2 block text-xs font-semibold uppercase tracking-[0.12em] text-stone-500" for="{{ form.comment.id_for_label }}">
+            <label class="fine eyebrow" for="{{ form.comment.id_for_label }}">
               {{ form.comment.label }}
             </label>
             {{ form.comment }}
           </div>
 
           {% if form.non_field_errors %}
-            <div class="rounded-3xl border border-red-300/40 bg-red-50 px-4 py-3 text-sm text-red-700">
+            <div class="danger">
               {% for error in form.non_field_errors %}
                 <p>{{ error }}</p>
               {% endfor %}
             </div>
           {% endif %}
 
-          <button type="submit" class="w-full rounded-2xl bg-brand-500 px-5 py-4 text-sm font-semibold uppercase tracking-[0.12em] text-white transition hover:bg-brand-700">
+          <button type="submit" class="eyebrow">
             Открыть смену
           </button>
         </form>
@@ -114,26 +114,26 @@
         {% include "core/partials/backoffice_shift_open_active.html" %}
       </div>
 
-      <section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
-        <h2 class="text-2xl font-semibold text-ink-900">Кассовая операция</h2>
+      <section class="sheet">
+        <h2 class="figure">Кассовая операция</h2>
         {% if not active_shift_sessions %}
-          <p class="mt-5 rounded-3xl border border-dashed border-stone-300 px-4 py-5 text-sm text-stone-600">
+          <p class="sheet">
             Сначала откройте смену, чтобы проводить кассовые движения.
           </p>
         {% else %}
-          <form method="post" class="mt-5 space-y-5">
+          <form method="post" class="stack">
             {% csrf_token %}
             <input type="hidden" name="shift_action" value="cash_operation">
 
-            <div class="grid gap-4 md:grid-cols-2">
+            <div class="cards">
               <div>
-                <label class="mb-2 block text-xs font-semibold uppercase tracking-[0.12em] text-stone-500" for="{{ cash_operation_form.shift_session.id_for_label }}">
+                <label class="fine eyebrow" for="{{ cash_operation_form.shift_session.id_for_label }}">
                   {{ cash_operation_form.shift_session.label }}
                 </label>
                 {{ cash_operation_form.shift_session }}
               </div>
               <div>
-                <label class="mb-2 block text-xs font-semibold uppercase tracking-[0.12em] text-stone-500" for="{{ cash_operation_form.operation_type.id_for_label }}">
+                <label class="fine eyebrow" for="{{ cash_operation_form.operation_type.id_for_label }}">
                   {{ cash_operation_form.operation_type.label }}
                 </label>
                 {{ cash_operation_form.operation_type }}
@@ -141,12 +141,12 @@
             </div>
 
             <div>
-              <label class="mb-2 block text-xs font-semibold uppercase tracking-[0.12em] text-stone-500" for="{{ cash_operation_form.amount.id_for_label }}">
+              <label class="fine eyebrow" for="{{ cash_operation_form.amount.id_for_label }}">
                 {{ cash_operation_form.amount.label }}
               </label>
               {{ cash_operation_form.amount }}
               {% if cash_operation_form.amount.errors %}
-                <div class="mt-2 text-sm text-red-600">
+                <div class="danger">
                   {% for error in cash_operation_form.amount.errors %}
                     <p>{{ error }}</p>
                   {% endfor %}
@@ -155,21 +155,21 @@
             </div>
 
             <div>
-              <label class="mb-2 block text-xs font-semibold uppercase tracking-[0.12em] text-stone-500" for="{{ cash_operation_form.note.id_for_label }}">
+              <label class="fine eyebrow" for="{{ cash_operation_form.note.id_for_label }}">
                 {{ cash_operation_form.note.label }}
               </label>
               {{ cash_operation_form.note }}
             </div>
 
             {% if cash_operation_form.non_field_errors %}
-              <div class="rounded-3xl border border-red-300/40 bg-red-50 px-4 py-3 text-sm text-red-700">
+              <div class="danger">
                 {% for error in cash_operation_form.non_field_errors %}
                   <p>{{ error }}</p>
                 {% endfor %}
               </div>
             {% endif %}
 
-            <button type="submit" class="w-full rounded-2xl bg-ink-900 px-5 py-4 text-sm font-semibold uppercase tracking-[0.12em] text-white transition hover:bg-black">
+            <button type="submit" class="eyebrow">
               Сохранить операцию
             </button>
           </form>
@@ -211,9 +211,9 @@
       function setStatus(text, theme = "brand") {
         if (!statusNode) return;
         const classNameByTheme = {
-          brand: "rounded-full border border-brand-500/20 bg-brand-50 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-brand-700",
-          muted: "rounded-full border border-stone-300 bg-white px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-stone-600",
-          warning: "rounded-full border border-accent-500/20 bg-accent-500/10 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-accent-700",
+          brand: "tag positive",
+          muted: "tag fine",
+          warning: "tag warning",
         };
         statusNode.className = classNameByTheme[theme] || classNameByTheme.brand;
         statusNode.textContent = text;

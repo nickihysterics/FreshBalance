@@ -1,52 +1,52 @@
-<div class="space-y-6">
-  <section class="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-    <article class="rounded-3xl bg-ink-900 p-5 text-white">
-      <p class="text-xs uppercase tracking-[0.24em] text-brand-100/70">Выручка</p>
-      <p class="mt-3 text-3xl font-semibold">{{ summary.revenue_total }} ₽</p>
-      <p class="mt-2 text-sm text-brand-100/80">по оплаченных заказам</p>
+<div class="stack">
+  <section class="cards">
+    <article class="sheet">
+      <p class="fine eyebrow">Выручка</p>
+      <p class="figure">{{ summary.revenue_total }} ₽</p>
+      <p>по оплаченных заказам</p>
     </article>
-    <article class="rounded-3xl border border-white/60 bg-white/80 p-5">
-      <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Средний чек</p>
-      <p class="mt-3 text-3xl font-semibold">{{ summary.average_check }} ₽</p>
-      <p class="mt-2 text-sm text-stone-600">{{ summary.paid_orders_count }} оплаченных заказов</p>
+    <article class="sheet">
+      <p class="fine eyebrow">Средний чек</p>
+      <p class="figure">{{ summary.average_check }} ₽</p>
+      <p>{{ summary.paid_orders_count }} оплаченных заказов</p>
     </article>
-    <article class="rounded-3xl border border-white/60 bg-white/80 p-5">
-      <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Заказы</p>
-      <p class="mt-3 text-3xl font-semibold">{{ summary.orders_count }}</p>
-      <p class="mt-2 text-sm text-stone-600">завершено {{ summary.completed_orders_count }}, в работе {{ summary.pending_orders_count }}</p>
+    <article class="sheet">
+      <p class="fine eyebrow">Заказы</p>
+      <p class="figure">{{ summary.orders_count }}</p>
+      <p>завершено {{ summary.completed_orders_count }}, в работе {{ summary.pending_orders_count }}</p>
     </article>
-    <article class="rounded-3xl border border-white/60 bg-white/80 p-5">
-      <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Складские операции</p>
-      <p class="mt-3 text-3xl font-semibold">{{ summary.production_movements_count }}</p>
-      <p class="mt-2 text-sm text-stone-600">ручных списаний {{ summary.writeoff_events_count }}</p>
+    <article class="sheet">
+      <p class="fine eyebrow">Складские операции</p>
+      <p class="figure">{{ summary.production_movements_count }}</p>
+      <p>ручных списаний {{ summary.writeoff_events_count }}</p>
     </article>
   </section>
 
-  <section class="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
-    <article class="rounded-3xl border border-white/60 bg-white/80 p-5">
-      <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Наличные продажи</p>
-      <p class="mt-3 text-3xl font-semibold">{{ summary.cash_sales_total }} ₽</p>
-      <p class="mt-2 text-sm text-stone-600">формируют содержимое кассы</p>
+  <section class="cards">
+    <article class="sheet">
+      <p class="fine eyebrow">Наличные продажи</p>
+      <p class="figure">{{ summary.cash_sales_total }} ₽</p>
+      <p>формируют содержимое кассы</p>
     </article>
-    <article class="rounded-3xl border border-white/60 bg-white/80 p-5">
-      <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Безналичные продажи</p>
-      <p class="mt-3 text-3xl font-semibold">{{ summary.cashless_sales_total }} ₽</p>
-      <p class="mt-2 text-sm text-stone-600">карта, СБП и онлайн</p>
+    <article class="sheet">
+      <p class="fine eyebrow">Безналичные продажи</p>
+      <p class="figure">{{ summary.cashless_sales_total }} ₽</p>
+      <p>карта, СБП и онлайн</p>
     </article>
-    <article class="rounded-3xl border border-white/60 bg-white/80 p-5">
-      <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Возвраты</p>
-      <p class="mt-3 text-3xl font-semibold">{{ summary.refunds_total }} ₽</p>
-      <p class="mt-2 text-sm text-stone-600">{{ summary.refunded_orders_count }} возвратов за период</p>
+    <article class="sheet">
+      <p class="fine eyebrow">Возвраты</p>
+      <p class="figure">{{ summary.refunds_total }} ₽</p>
+      <p>{{ summary.refunded_orders_count }} возвратов за период</p>
     </article>
-    <article class="rounded-3xl border border-white/60 bg-white/80 p-5">
-      <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Возвраты наличными</p>
-      <p class="mt-3 text-3xl font-semibold">{{ summary.cash_refunds_total }} ₽</p>
-      <p class="mt-2 text-sm text-stone-600">влияют на остаток кассы</p>
+    <article class="sheet">
+      <p class="fine eyebrow">Возвраты наличными</p>
+      <p class="figure">{{ summary.cash_refunds_total }} ₽</p>
+      <p>влияют на остаток кассы</p>
     </article>
-    <article class="rounded-3xl border border-white/60 bg-white/80 p-5">
-      <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Чистый cash-flow</p>
-      <p class="mt-3 text-3xl font-semibold">{{ summary.net_cash_total }} ₽</p>
-      <p class="mt-2 text-sm text-stone-600">наличные продажи минус наличные возвраты</p>
+    <article class="sheet">
+      <p class="fine eyebrow">Чистый cash-flow</p>
+      <p class="figure">{{ summary.net_cash_total }} ₽</p>
+      <p>наличные продажи минус наличные возвраты</p>
     </article>
   </section>
 </div>

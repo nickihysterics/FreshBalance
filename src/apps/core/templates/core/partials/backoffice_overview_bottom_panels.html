@@ -1,49 +1,49 @@
-<section class="grid gap-6 xl:grid-cols-2">
-  <section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
-    <h2 class="text-2xl font-semibold text-ink-900">Журнал действий сотрудников</h2>
-    <div class="mt-5 space-y-3">
+<section class="cards">
+  <section class="sheet">
+    <h2 class="figure">Журнал действий сотрудников</h2>
+    <div class="stack">
       {% for entry in recent_action_logs %}
-        <article class="rounded-3xl border border-stone-200/70 bg-stone-50/80 p-4">
-          <div class="flex items-center justify-between gap-3">
-            <h3 class="text-base font-semibold text-ink-900">{{ entry.get_action_type_display }}</h3>
-            <span class="rounded-full bg-white px-3 py-1 text-xs font-semibold uppercase tracking-[0.12em] text-stone-500">
+        <article class="sheet">
+          <div class="cluster spread">
+            <h3>{{ entry.get_action_type_display }}</h3>
+            <span class="fine eyebrow tag">
               {{ entry.created_at|date:"d.m H:i" }}
             </span>
           </div>
-          <p class="mt-2 text-sm text-stone-700">{{ entry.description }}</p>
-          <p class="mt-2 text-xs text-stone-500">
+          <p>{{ entry.description }}</p>
+          <p class="fine">
             {% if entry.actor_name %}{{ entry.actor_name }}{% if entry.actor_role %} • {{ entry.actor_role }}{% endif %}{% else %}Системное событие{% endif %}
           </p>
         </article>
       {% empty %}
-        <p class="rounded-3xl border border-dashed border-stone-300 px-4 py-5 text-sm text-stone-600">
+        <p class="sheet">
           Записей в журнале пока нет.
         </p>
       {% endfor %}
     </div>
   </section>
 
-  <section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
-    <h2 class="text-2xl font-semibold text-ink-900">Последние движения склада</h2>
-    <div class="mt-5 space-y-3">
+  <section class="sheet">
+    <h2 class="figure">Последние движения склада</h2>
+    <div class="stack">
       {% for movement in recent_movements %}
-        <article class="rounded-3xl border border-stone-200/70 bg-stone-50/80 p-4">
-          <div class="flex items-center justify-between gap-3">
-            <h3 class="text-base font-semibold text-ink-900">{{ movement.ingredient.name }}</h3>
-            <span class="rounded-full bg-white px-3 py-1 text-xs font-semibold uppercase tracking-[0.12em] text-stone-500">
+        <article class="sheet">
+          <div class="cluster spread">
+            <h3>{{ movement.ingredient.name }}</h3>
+            <span class="fine eyebrow tag">
               {{ movement.created_at|date:"d.m H:i" }}
             </span>
           </div>
-          <p class="mt-2 text-sm text-stone-700">
+          <p>
             {{ movement.get_movement_type_display }} • {{ movement.quantity }} {{ movement.ingredient.get_unit_display }}
           </p>
-          <p class="mt-1 text-xs text-stone-500">
+          <p class="fine">
             {% if movement.created_by %}{{ movement.created_by.get_username }}{% else %}Система{% endif %}
             {% if movement.order %} • заказ {{ movement.order.order_number }}{% endif %}
           </p>
         </article>
       {% empty %}
-        <p class="rounded-3xl border border-dashed border-stone-300 px-4 py-5 text-sm text-stone-600">
+        <p class="sheet">
           Движений склада пока нет.
         </p>
       {% endfor %}

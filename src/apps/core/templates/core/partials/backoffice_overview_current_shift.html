@@ -1,38 +1,38 @@
-<section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
-  <h2 class="text-2xl font-semibold text-ink-900">Текущая смена</h2>
-  <div class="mt-5 grid gap-4 md:grid-cols-3">
-    <article class="rounded-3xl border border-stone-200/70 bg-stone-50/80 p-4">
-      <p class="text-xs uppercase tracking-[0.12em] text-stone-500">Активных смен</p>
-      <p class="mt-2 text-2xl font-semibold text-ink-900">{{ active_shift_summary.active_count }}</p>
+<section class="sheet">
+  <h2 class="figure">Текущая смена</h2>
+  <div class="cards">
+    <article class="sheet">
+      <p class="fine eyebrow">Активных смен</p>
+      <p class="figure">{{ active_shift_summary.active_count }}</p>
     </article>
-    <article class="rounded-3xl border border-stone-200/70 bg-stone-50/80 p-4">
-      <p class="text-xs uppercase tracking-[0.12em] text-stone-500">Состав смены</p>
-      <p class="mt-2 text-2xl font-semibold text-ink-900">{{ active_shift_summary.team_members_count }}</p>
+    <article class="sheet">
+      <p class="fine eyebrow">Состав смены</p>
+      <p class="figure">{{ active_shift_summary.team_members_count }}</p>
     </article>
-    <article class="rounded-3xl border border-stone-200/70 bg-stone-50/80 p-4">
-      <p class="text-xs uppercase tracking-[0.12em] text-stone-500">Старт кассы</p>
-      <p class="mt-2 text-2xl font-semibold text-ink-900">{{ active_shift_summary.opening_cash_total }} ₽</p>
+    <article class="sheet">
+      <p class="fine eyebrow">Старт кассы</p>
+      <p class="figure">{{ active_shift_summary.opening_cash_total }} ₽</p>
     </article>
   </div>
 
-  <div class="mt-5 space-y-3">
+  <div class="stack">
     {% for shift in active_shift_sessions %}
-      <article class="rounded-3xl border border-stone-200/70 bg-stone-50/80 p-4">
-        <div class="flex items-center justify-between gap-3">
-          <h3 class="text-base font-semibold text-ink-900">{{ shift.number }}</h3>
-          <span class="rounded-full bg-white px-3 py-1 text-xs font-semibold uppercase tracking-[0.12em] text-stone-500">
+      <article class="sheet">
+        <div class="cluster spread">
+          <h3>{{ shift.number }}</h3>
+          <span class="fine eyebrow tag">
             {{ shift.get_status_display }}
           </span>
         </div>
-        <p class="mt-2 text-sm text-stone-700">
+        <p>
           Открыта {{ shift.started_at|date:"d.m.Y H:i" }} • касса {{ shift.opening_cash_amount }} ₽
         </p>
-        <p class="mt-1 text-xs text-stone-500">
+        <p class="fine">
           {{ shift.opened_by_name|default:"Не указан" }}{% if shift.opened_by_role %} • {{ shift.opened_by_role }}{% endif %}
         </p>
       </article>
     {% empty %}
-      <p class="rounded-3xl border border-dashed border-stone-300 px-4 py-5 text-sm text-stone-600">
+      <p class="sheet">
         Активной смены сейчас нет. Откройте ее перед приемом заказов.
       </p>
     {% endfor %}

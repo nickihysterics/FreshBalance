@@ -8,71 +8,71 @@
 
 {% block backoffice_content %}
 <div data-backoffice-live-root data-live-url="{{ backoffice_live_url }}" data-ws-path="{{ backoffice_live_ws_path }}">
-  <section class="mt-6 rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
-    <div class="mb-5 grid gap-3 xl:grid-cols-4">
+  <section class="sheet">
+    <div class="cards">
       {% for preset in report_presets %}
         <a
           href="?date_from={{ preset.params.date_from }}&date_to={{ preset.params.date_to }}&source={{ preset.params.source }}&payment_method={{ preset.params.payment_method }}&payment_scope={{ preset.params.payment_scope }}"
-          class="rounded-3xl border p-4 transition {% if preset.is_active %}border-ink-900 bg-ink-900 text-white shadow-[0_18px_40px_rgba(32,26,18,0.18)]{% else %}border-stone-200/70 bg-stone-50/80 text-ink-900 hover:border-brand-500 hover:bg-white{% endif %}"
-        >
-          <p class="text-xs uppercase tracking-[0.18em] {% if preset.is_active %}text-brand-100/75{% else %}text-brand-700{% endif %}">
+          class="sheet {% if preset.is_active %}  {% else %}  {% endif %}"
+>
+          <p class="fine eyebrow {% if preset.is_active %}  {% else %} positive {% endif %}">
             Быстрый режим
           </p>
-          <h3 class="mt-3 text-lg font-semibold">{{ preset.label }}</h3>
-          <p class="mt-2 text-sm leading-6 {% if preset.is_active %}text-brand-50/85{% else %}text-stone-700{% endif %}">
+          <h3>{{ preset.label }}</h3>
+          <p class="{% if preset.is_active %}  {% else %}  {% endif %}">
             {{ preset.description }}
           </p>
         </a>
       {% endfor %}
     </div>
 
-    <div class="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
+    <div class="stack">
       <div>
-        <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Период отчета</p>
-        <h2 class="mt-2 text-2xl font-semibold text-ink-900">{{ date_from|date:"d.m.Y" }} - {{ date_to|date:"d.m.Y" }}</h2>
+        <p class="fine eyebrow">Период отчета</p>
+        <h2 class="figure">{{ date_from|date:"d.m.Y" }} - {{ date_to|date:"d.m.Y" }}</h2>
       </div>
-      <form method="get" class="grid gap-4 md:grid-cols-2 xl:min-w-[1040px] xl:grid-cols-6">
+      <form method="get" class="cards">
         <div>
-          <label class="mb-2 block text-xs font-semibold uppercase tracking-[0.12em] text-stone-500" for="{{ report_filter_form.date_from.id_for_label }}">
+          <label class="fine eyebrow" for="{{ report_filter_form.date_from.id_for_label }}">
             {{ report_filter_form.date_from.label }}
           </label>
           {{ report_filter_form.date_from }}
         </div>
         <div>
-          <label class="mb-2 block text-xs font-semibold uppercase tracking-[0.12em] text-stone-500" for="{{ report_filter_form.date_to.id_for_label }}">
+          <label class="fine eyebrow" for="{{ report_filter_form.date_to.id_for_label }}">
             {{ report_filter_form.date_to.label }}
           </label>
           {{ report_filter_form.date_to }}
         </div>
         <div>
-          <label class="mb-2 block text-xs font-semibold uppercase tracking-[0.12em] text-stone-500" for="{{ report_filter_form.source.id_for_label }}">
+          <label class="fine eyebrow" for="{{ report_filter_form.source.id_for_label }}">
             {{ report_filter_form.source.label }}
           </label>
           {{ report_filter_form.source }}
         </div>
         <div>
-          <label class="mb-2 block text-xs font-semibold uppercase tracking-[0.12em] text-stone-500" for="{{ report_filter_form.payment_method.id_for_label }}">
+          <label class="fine eyebrow" for="{{ report_filter_form.payment_method.id_for_label }}">
             {{ report_filter_form.payment_method.label }}
           </label>
           {{ report_filter_form.payment_method }}
         </div>
         <div>
-          <label class="mb-2 block text-xs font-semibold uppercase tracking-[0.12em] text-stone-500" for="{{ report_filter_form.payment_scope.id_for_label }}">
+          <label class="fine eyebrow" for="{{ report_filter_form.payment_scope.id_for_label }}">
             {{ report_filter_form.payment_scope.label }}
           </label>
           {{ report_filter_form.payment_scope }}
         </div>
-        <div class="self-end flex flex-wrap gap-2">
-          <button type="submit" class="rounded-2xl bg-brand-500 px-5 py-3 text-sm font-semibold uppercase tracking-[0.12em] text-white transition hover:bg-brand-700">
+        <div class="cluster">
+          <button type="submit" class="eyebrow">
             Обновить
           </button>
-          <button type="submit" name="export" value="csv" class="rounded-2xl border border-stone-300 bg-white px-5 py-3 text-sm font-semibold uppercase tracking-[0.12em] text-stone-700 transition hover:border-brand-500 hover:text-brand-700">
+          <button type="submit" name="export" value="csv" class="eyebrow positive">
             CSV
           </button>
-          <button type="submit" name="export" value="xlsx" class="rounded-2xl border border-stone-300 bg-white px-5 py-3 text-sm font-semibold uppercase tracking-[0.12em] text-stone-700 transition hover:border-brand-500 hover:text-brand-700">
+          <button type="submit" name="export" value="xlsx" class="eyebrow positive">
             XLSX
           </button>
-          <span data-live-status class="rounded-full border border-brand-500/20 bg-brand-50 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-brand-700">
+          <span data-live-status class="fine eyebrow positive tag">
             live sync
           </span>
         </div>
@@ -80,7 +80,7 @@
     </div>
 
     {% if report_filter_form.non_field_errors %}
-      <div class="mt-4 rounded-3xl border border-red-300/40 bg-red-50 px-4 py-3 text-sm text-red-700">
+      <div class="danger">
         {% for error in report_filter_form.non_field_errors %}
           <p>{{ error }}</p>
         {% endfor %}
@@ -88,9 +88,9 @@
     {% endif %}
 
     {% if report_filter_summary %}
-      <div class="mt-4 flex flex-wrap gap-2">
+      <div class="cluster">
         {% for item in report_filter_summary %}
-          <span class="rounded-full border border-brand-500/20 bg-brand-50/60 px-4 py-2 text-xs font-semibold uppercase tracking-[0.12em] text-brand-700">
+          <span class="fine eyebrow positive tag">
             {{ item.label }}: {{ item.value }}
           </span>
         {% endfor %}
@@ -98,23 +98,23 @@
     {% endif %}
   </section>
 
-  <div class="mt-6" data-reports-summary>
+  <div  data-reports-summary>
     {% include "core/partials/backoffice_reports_summary.html" %}
   </div>
 
-  <div class="mt-6" data-reports-menu-sources>
+  <div  data-reports-menu-sources>
     {% include "core/partials/backoffice_reports_menu_sources.html" %}
   </div>
 
-  <div class="mt-6" data-reports-payments-writeoffs>
+  <div  data-reports-payments-writeoffs>
     {% include "core/partials/backoffice_reports_payments_writeoffs.html" %}
   </div>
 
-  <div class="mt-6" data-reports-revenue-trends>
+  <div  data-reports-revenue-trends>
     {% include "core/partials/backoffice_reports_revenue_trends.html" %}
   </div>
 
-  <div class="mt-6" data-reports-ingredients-actions>
+  <div  data-reports-ingredients-actions>
     {% include "core/partials/backoffice_reports_ingredients_actions.html" %}
   </div>
 </div>
@@ -148,9 +148,9 @@
       function setStatus(text, theme = "brand") {
         if (!statusNode) return;
         const classNameByTheme = {
-          brand: "rounded-full border border-brand-500/20 bg-brand-50 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-brand-700",
-          muted: "rounded-full border border-stone-300 bg-white px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-stone-600",
-          warning: "rounded-full border border-accent-500/20 bg-accent-500/10 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-accent-700",
+          brand: "tag positive",
+          muted: "tag fine",
+          warning: "tag warning",
         };
         statusNode.className = classNameByTheme[theme] || classNameByTheme.brand;
         statusNode.textContent = text;
