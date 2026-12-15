@@ -10,7 +10,6 @@ from apps.core.audit import log_action
 from apps.core.models import ActionLog
 from apps.inventory.services import (
     record_order_consumption,
-    restore_order_consumption,
     restore_order_item_consumption,
 )
 from apps.orders.models import CustomerOrder, CustomerOrderItem, OrderPayment

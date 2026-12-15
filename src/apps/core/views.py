@@ -27,7 +27,6 @@ from apps.core.backoffice_alerts import (
     build_backoffice_alerts_context,
     build_backoffice_notifications_center_context,
 )
-from apps.core.healthchecks import build_liveness_report, build_readiness_report
 from apps.core.forms import (
     NotificationCenterFilterForm,
     NotificationPresetForm,
@@ -36,6 +35,7 @@ from apps.core.forms import (
     ShiftCloseForm,
     ShiftOpenForm,
 )
+from apps.core.healthchecks import build_liveness_report, build_readiness_report
 from apps.core.models import (
     ActionLog,
     BackofficeAlertAcknowledgement,
@@ -81,10 +81,20 @@ from apps.orders.forms import (
 from apps.orders.models import CustomerOrder, CustomerOrderItem, OrderPayment
 from apps.orders.public_status import (
     build_public_order_attention as _build_public_order_attention,
+)
+from apps.orders.public_status import (
     build_public_order_customer_action as _build_public_order_customer_action,
+)
+from apps.orders.public_status import (
     build_public_order_journey as _build_public_order_journey,
+)
+from apps.orders.public_status import (
     build_public_order_status_response as _build_public_order_status_response,
+)
+from apps.orders.public_status import (
     get_public_order_status_order,
+)
+from apps.orders.public_status import (
     normalize_public_order_number as _normalize_order_number,
 )
 from apps.orders.services import (
@@ -4883,8 +4893,6 @@ def backoffice_shift_close(request):
     selected_stocktake = shift_close_state["selected_stocktake"]
     preview_snapshot = shift_close_state["preview_snapshot"]
     active_shift_sessions = shift_close_state["active_shift_sessions"]
-    recent_shift_closures = shift_close_state["recent_shift_closures"]
-    recent_cash_operations = shift_close_state["recent_cash_operations"]
     export_format = request.GET.get("export")
     if request.method == "GET" and export_format in {"csv", "xlsx"}:
         sections = _build_shift_close_export_sections(
