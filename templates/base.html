@@ -1,14 +1,15 @@
-{% load static tailwind_cli %}
+{% load static %}
 <!doctype html>
 <html lang="ru">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{% block title %}{{ project_name }}{% endblock %}</title>
-    {% tailwind_css %}
     {% block extra_head %}{% endblock %}
+    <link rel="stylesheet" href="{% static 'site.css' %}">
+    <script defer src="{% static 'site.js' %}"></script>
   </head>
-  <body class="{% block body_class %}min-h-screen bg-surface text-slate-900{% endblock %}">
+  <body class="{% block body_class %}site{% endblock %}">
     {% block content %}{% endblock %}
     {% block extra_js %}{% endblock %}
   </body>

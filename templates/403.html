@@ -1,26 +1,26 @@
 {% extends "base.html" %}
 
 {% block title %}FreshBalance | Доступ запрещен{% endblock %}
-{% block body_class %}min-h-screen bg-[linear-gradient(180deg,_#f7f2e8_0%,_#efe5d6_100%)] text-ink-900{% endblock %}
+
 
 {% block content %}
-<div class="flex min-h-screen w-full items-center px-2 py-8 sm:px-3 lg:px-4">
-  <section class="w-full rounded-[2rem] border border-white/60 bg-white/85 p-8 shadow-[0_24px_60px_rgba(76,62,45,0.12)]">
-    <p class="text-xs uppercase tracking-[0.24em] text-accent-700">403</p>
-    <h1 class="mt-4 font-serif text-4xl text-ink-900">У этой роли нет доступа к разделу</h1>
-    <p class="mt-4 text-sm leading-7 text-stone-700">
+<div class="sheet">
+  <section >
+    <p >403</p>
+    <h1 >У этой роли нет доступа к разделу</h1>
+    <p >
       {% if reason %}{{ reason }}{% else %}Попробуйте перейти в доступное рабочее место или войти под другой учетной записью.{% endif %}
     </p>
 
-    <div class="mt-8 flex flex-wrap gap-3">
-      <a class="inline-flex rounded-full bg-brand-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-700" href="/">
+    <div class="sheet">
+      <a  href="/">
         На главную
       </a>
-      <a class="inline-flex rounded-full border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-stone-700 transition hover:border-brand-500 hover:text-brand-700" href="{% url 'staff_login' %}">
+      <a  href="{% url 'staff_login' %}">
         Вход сотрудника
       </a>
       {% if request.user.is_authenticated %}
-        <a class="inline-flex rounded-full border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-stone-700 transition hover:border-brand-500 hover:text-brand-700" href="{{ request.META.HTTP_REFERER|default:'/' }}">
+        <a  href="{{ request.META.HTTP_REFERER|default:'/' }}">
           Назад
         </a>
       {% endif %}
