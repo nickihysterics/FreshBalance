@@ -8,24 +8,24 @@
 
 {% block backoffice_content %}
 <div data-backoffice-live-root data-live-url="{{ backoffice_notifications_live_url }}" data-ws-path="{{ backoffice_notifications_ws_path }}">
-  <section class="mt-6 rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
-    <div class="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
+  <section class="sheet">
+    <div class="stack">
       <div>
-        <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Фильтры и выгрузка</p>
-        <h2 class="mt-2 text-2xl font-semibold text-ink-900">Поиск по активным, скрытым и историческим сигналам</h2>
-        <p class="mt-2 max-w-2xl text-sm leading-6 text-stone-600">
+        <p class="fine eyebrow">Фильтры и выгрузка</p>
+        <h2 class="figure">Поиск по активным, скрытым и историческим сигналам</h2>
+        <p>
           Фильтры применяются к центру уведомлений и к экспорту текущей выборки, чтобы можно было быстро собрать отдельный срез для менеджера или директора.
         </p>
       </div>
-      <form method="get" class="grid gap-4 md:grid-cols-2 xl:min-w-[980px] xl:grid-cols-[1.4fr_0.9fr_0.9fr_auto]">
+      <form method="get" class="cards">
         {% for field in notification_filter_form %}
           <div>
-            <label class="mb-2 block text-xs font-semibold uppercase tracking-[0.12em] text-stone-500" for="{{ field.id_for_label }}">
+            <label class="fine eyebrow" for="{{ field.id_for_label }}">
               {{ field.label }}
             </label>
             {{ field }}
             {% if field.errors %}
-              <div class="mt-2 text-sm text-red-600">
+              <div class="danger">
                 {% for error in field.errors %}
                   <p>{{ error }}</p>
                 {% endfor %}
@@ -34,17 +34,17 @@
           </div>
         {% endfor %}
 
-        <div class="self-end flex flex-wrap gap-2">
-          <button type="submit" class="rounded-2xl bg-brand-500 px-5 py-3 text-sm font-semibold uppercase tracking-[0.12em] text-white transition hover:bg-brand-700">
+        <div class="cluster">
+          <button type="submit" class="eyebrow">
             Обновить
           </button>
-          <button type="submit" name="export" value="csv" class="rounded-2xl border border-stone-300 bg-white px-5 py-3 text-sm font-semibold uppercase tracking-[0.12em] text-stone-700 transition hover:border-brand-500 hover:text-brand-700">
+          <button type="submit" name="export" value="csv" class="eyebrow positive">
             CSV
           </button>
-          <button type="submit" name="export" value="xlsx" class="rounded-2xl border border-stone-300 bg-white px-5 py-3 text-sm font-semibold uppercase tracking-[0.12em] text-stone-700 transition hover:border-brand-500 hover:text-brand-700">
+          <button type="submit" name="export" value="xlsx" class="eyebrow positive">
             XLSX
           </button>
-          <span data-live-status class="rounded-full border border-brand-500/20 bg-brand-50 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-brand-700">
+          <span data-live-status class="fine eyebrow positive tag">
             live sync
           </span>
         </div>
@@ -52,7 +52,7 @@
     </div>
 
     {% if notification_filter_form.non_field_errors %}
-      <div class="mt-4 rounded-3xl border border-red-300/40 bg-red-50 px-4 py-3 text-sm text-red-700">
+      <div class="danger">
         {% for error in notification_filter_form.non_field_errors %}
           <p>{{ error }}</p>
         {% endfor %}
@@ -60,44 +60,44 @@
     {% endif %}
 
     {% if notification_filters.is_active %}
-      <div class="mt-4 flex flex-wrap gap-2">
+      <div class="cluster">
         {% if notification_filters.query %}
-          <span class="rounded-full border border-brand-500/20 bg-brand-50 px-3 py-2 text-xs font-semibold uppercase tracking-[0.12em] text-brand-700">
+          <span class="fine eyebrow positive tag">
             поиск: {{ notification_filters.query }}
           </span>
         {% endif %}
         {% if notification_filters.severity %}
-          <span class="rounded-full border border-accent-500/20 bg-accent-500/10 px-3 py-2 text-xs font-semibold uppercase tracking-[0.12em] text-accent-700">
+          <span class="fine eyebrow tag">
             срочность: {{ notification_filters.severity_label }}
           </span>
         {% endif %}
         {% if notification_filters.history_state %}
-          <span class="rounded-full border border-stone-300 bg-white px-3 py-2 text-xs font-semibold uppercase tracking-[0.12em] text-stone-600">
+          <span class="fine eyebrow tag">
             история: {{ notification_filters.history_state_label }}
           </span>
         {% endif %}
-        <a href="{% url 'backoffice_notifications' %}" class="rounded-full border border-stone-300 bg-white px-3 py-2 text-xs font-semibold uppercase tracking-[0.12em] text-stone-600 transition hover:border-brand-500 hover:text-brand-700">
+        <a href="{% url 'backoffice_notifications' %}" class="fine eyebrow positive tag">
           Сбросить
         </a>
       </div>
     {% endif %}
 
-    <div class="mt-6 grid gap-6 xl:grid-cols-[1.15fr_0.85fr]">
-      <section class="rounded-[2rem] border border-stone-200/70 bg-stone-50/80 p-5">
-        <div class="flex items-center justify-between gap-3">
+    <div class="cards">
+      <section class="sheet">
+        <div class="cluster spread">
           <div>
-            <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Быстрые пресеты</p>
-            <h3 class="mt-2 text-lg font-semibold text-ink-900">Сохраненные выборки</h3>
+            <p class="fine eyebrow">Быстрые пресеты</p>
+            <h3>Сохраненные выборки</h3>
           </div>
-          <span class="rounded-full border border-stone-300 bg-white px-3 py-2 text-xs font-semibold uppercase tracking-[0.12em] text-stone-600">
+          <span class="fine eyebrow tag">
             {{ notification_presets|length }} шт.
           </span>
         </div>
 
-        <div class="mt-4 flex flex-wrap gap-3">
+        <div class="cluster">
           {% for preset in notification_presets %}
-            <div class="flex items-center gap-2 rounded-3xl border px-3 py-3 {% if preset.is_active %}border-ink-900 bg-ink-900 text-white{% else %}border-stone-200 bg-white text-ink-900{% endif %}">
-              <a href="{{ preset.url }}" class="text-sm font-semibold {% if preset.is_active %}text-white{% else %}text-ink-900 hover:text-brand-700{% endif %}">
+            <div class="cluster sheet {% if preset.is_active %}  {% else %}  {% endif %}">
+              <a href="{{ preset.url }}" class="{% if preset.is_active %}  {% else %} positive {% endif %}">
                 {{ preset.name }}
               </a>
               <form method="post" action="{% url 'backoffice_notification_preset_delete' preset.id %}">
@@ -105,26 +105,26 @@
                 <input type="hidden" name="query" value="{{ notification_filters.query }}">
                 <input type="hidden" name="severity" value="{{ notification_filters.severity }}">
                 <input type="hidden" name="history_state" value="{{ notification_filters.history_state }}">
-                <button type="submit" class="rounded-full border px-2 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] {% if preset.is_active %}border-white/20 bg-white/10 text-white{% else %}border-stone-300 bg-white text-stone-500 hover:border-red-300 hover:text-red-600{% endif %}">
+                <button type="submit" class="eyebrow tag {% if preset.is_active %}  {% else %} danger {% endif %}">
                   Удалить
                 </button>
               </form>
             </div>
           {% empty %}
-            <p class="text-sm leading-6 text-stone-600">
+            <p>
               Пока нет сохраненных пресетов. Зафиксируй полезную комбинацию поиска и фильтров, чтобы открывать ее в один клик.
             </p>
           {% endfor %}
         </div>
       </section>
 
-      <section class="rounded-[2rem] border border-stone-200/70 bg-stone-50/80 p-5">
-        <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Сохранить текущий срез</p>
-        <h3 class="mt-2 text-lg font-semibold text-ink-900">Новый или обновленный пресет</h3>
-        <form method="post" action="{% url 'backoffice_notification_preset_save' %}" class="mt-4 space-y-4">
+      <section class="sheet">
+        <p class="fine eyebrow">Сохранить текущий срез</p>
+        <h3>Новый или обновленный пресет</h3>
+        <form method="post" action="{% url 'backoffice_notification_preset_save' %}" class="stack">
           {% csrf_token %}
           <div>
-            <label class="mb-2 block text-xs font-semibold uppercase tracking-[0.12em] text-stone-500" for="{{ notification_preset_form.name.id_for_label }}">
+            <label class="fine eyebrow" for="{{ notification_preset_form.name.id_for_label }}">
               {{ notification_preset_form.name.label }}
             </label>
             {{ notification_preset_form.name }}
@@ -132,14 +132,14 @@
           <input type="hidden" name="query" value="{{ notification_filters.query }}">
           <input type="hidden" name="severity" value="{{ notification_filters.severity }}">
           <input type="hidden" name="history_state" value="{{ notification_filters.history_state }}">
-          <p class="text-sm leading-6 text-stone-600">
+          <p>
             {% if notification_filters.is_active %}
               Пресет сохранит текущую комбинацию фильтров и может быть обновлен повторным сохранением под тем же именем.
             {% else %}
               Сначала выбери хотя бы один фильтр или строку поиска, затем сохрани пресет.
             {% endif %}
           </p>
-          <button type="submit" class="rounded-2xl bg-brand-500 px-5 py-3 text-sm font-semibold uppercase tracking-[0.12em] text-white transition hover:bg-brand-700">
+          <button type="submit" class="eyebrow">
             Сохранить пресет
           </button>
         </form>
@@ -147,15 +147,15 @@
     </div>
   </section>
 
-  <div class="mt-6" data-notifications-summary>
+  <div  data-notifications-summary>
     {% include "core/partials/backoffice_notifications_summary.html" %}
   </div>
 
-  <div class="mt-6" data-notifications-current>
+  <div  data-notifications-current>
     {% include "core/partials/backoffice_notifications_current.html" %}
   </div>
 
-  <div class="mt-6" data-notifications-history>
+  <div  data-notifications-history>
     {% include "core/partials/backoffice_notifications_history.html" %}
   </div>
 </div>
@@ -187,9 +187,9 @@
       function setStatus(text, theme = "brand") {
         if (!statusNode) return;
         const classNameByTheme = {
-          brand: "rounded-full border border-brand-500/20 bg-brand-50 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-brand-700",
-          muted: "rounded-full border border-stone-300 bg-white px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-stone-600",
-          warning: "rounded-full border border-accent-500/20 bg-accent-500/10 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-accent-700",
+          brand: "tag positive",
+          muted: "tag fine",
+          warning: "tag warning",
         };
         statusNode.className = classNameByTheme[theme] || classNameByTheme.brand;
         statusNode.textContent = text;

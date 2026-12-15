@@ -1,33 +1,33 @@
-<section class="grid gap-6 xl:grid-cols-[0.9fr_1.1fr]">
-  <section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
-    <h2 class="text-2xl font-semibold text-ink-900">Повторные сигналы</h2>
-    <div class="mt-5 space-y-3">
+<section class="cards">
+  <section class="sheet">
+    <h2 class="figure">Повторные сигналы</h2>
+    <div class="stack">
       {% for alert in recurrent_active_alerts %}
-        <article class="rounded-3xl border border-accent-500/20 bg-accent-500/10 p-4">
-          <div class="flex items-center justify-between gap-3">
-            <h3 class="text-base font-semibold text-ink-900">{{ alert.title }}</h3>
-            <span class="rounded-full bg-white px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-accent-700">
+        <article class="sheet">
+          <div class="cluster spread">
+            <h3>{{ alert.title }}</h3>
+            <span class="eyebrow tag">
               повторно
             </span>
           </div>
-          <p class="mt-2 text-sm text-stone-700">{{ alert.description }}</p>
-          <p class="mt-2 text-xs text-stone-500">Ранее квитировался {{ alert.ack_count }} раз.</p>
+          <p>{{ alert.description }}</p>
+          <p class="fine">Ранее квитировался {{ alert.ack_count }} раз.</p>
         </article>
       {% empty %}
-        <p class="rounded-3xl border border-dashed border-stone-300 px-4 py-5 text-sm text-stone-600">
+        <p class="sheet">
           Активных повторных сигналов сейчас нет.
         </p>
       {% endfor %}
     </div>
 
     {% if recurrent_alerts %}
-      <div class="mt-6 rounded-3xl border border-stone-200/70 bg-stone-50/80 p-4">
-        <h3 class="text-base font-semibold text-ink-900">Часто возникающие типы</h3>
-        <div class="mt-4 space-y-2">
+      <div class="sheet">
+        <h3>Часто возникающие типы</h3>
+        <div class="stack">
           {% for alert in recurrent_alerts %}
-            <div class="flex items-center justify-between gap-3 text-sm text-stone-700">
+            <div class="cluster spread">
               <span>{{ alert.title }}</span>
-              <span class="rounded-full bg-white px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-stone-500">
+              <span class="eyebrow tag">
                 {{ alert.ack_count }} квит.
               </span>
             </div>
@@ -37,32 +37,32 @@
     {% endif %}
   </section>
 
-  <section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
-    <h2 class="text-2xl font-semibold text-ink-900">История квитирования</h2>
-    <div class="mt-5 space-y-3">
+  <section class="sheet">
+    <h2 class="figure">История квитирования</h2>
+    <div class="stack">
       {% for item in acknowledgement_history %}
-        <article class="rounded-3xl border border-stone-200/70 bg-stone-50/80 p-4">
-          <div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+        <article class="sheet">
+          <div class="stack">
             <div>
-              <div class="flex items-center gap-3">
-                <h3 class="text-base font-semibold text-ink-900">{{ item.title }}</h3>
-                <span class="rounded-full bg-white px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] {% if item.is_active_now %}text-accent-700{% else %}text-brand-700{% endif %}">
+              <div class="cluster">
+                <h3>{{ item.title }}</h3>
+                <span class="eyebrow tag {% if item.is_active_now %}  {% else %} positive {% endif %}">
                   {{ item.status_label }}
                 </span>
               </div>
-              <p class="mt-2 text-xs uppercase tracking-[0.12em] text-stone-500">{{ item.fingerprint }}</p>
-              <p class="mt-2 text-sm text-stone-700">
+              <p class="fine eyebrow">{{ item.fingerprint }}</p>
+              <p>
                 Квитировано {{ item.acknowledged_at|date:"d.m.Y H:i" }}.
                 {% if item.repeat_count > 1 %}Этот тип сигнала возникал {{ item.repeat_count }} раз.{% endif %}
               </p>
             </div>
-            <span class="rounded-full bg-white px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] {% if item.severity == 'urgent' %}text-red-700{% elif item.severity == 'warning' %}text-accent-700{% else %}text-stone-500{% endif %}">
+            <span class="eyebrow tag {% if item.severity == 'urgent' %} danger {% elif item.severity == 'warning' %}  {% else %}  {% endif %}">
               {{ item.severity_label }}
             </span>
           </div>
         </article>
       {% empty %}
-        <p class="rounded-3xl border border-dashed border-stone-300 px-4 py-5 text-sm text-stone-600">
+        <p class="sheet">
           История квитирования пока пуста.
         </p>
       {% endfor %}

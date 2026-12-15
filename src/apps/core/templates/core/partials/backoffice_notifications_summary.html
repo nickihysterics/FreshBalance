@@ -1,19 +1,19 @@
-<section class="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-  <article class="rounded-3xl bg-ink-900 p-5 text-white">
-    <p class="text-xs uppercase tracking-[0.24em] text-brand-100/70">Активные сигналы</p>
-    <p class="mt-3 text-3xl font-semibold">{{ notifications_summary.current_count }}</p>
+<section class="cards">
+  <article class="sheet">
+    <p class="fine eyebrow">Активные сигналы</p>
+    <p class="figure">{{ notifications_summary.current_count }}</p>
   </article>
-  <article class="rounded-3xl border border-white/60 bg-white/80 p-5">
-    <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Скрыты до изменения</p>
-    <p class="mt-3 text-3xl font-semibold">{{ notifications_summary.hidden_count }}</p>
+  <article class="sheet">
+    <p class="fine eyebrow">Скрыты до изменения</p>
+    <p class="figure">{{ notifications_summary.hidden_count }}</p>
   </article>
-  <article class="rounded-3xl border border-white/60 bg-white/80 p-5">
-    <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Возникли повторно</p>
-    <p class="mt-3 text-3xl font-semibold">{{ notifications_summary.recurrent_count }}</p>
+  <article class="sheet">
+    <p class="fine eyebrow">Возникли повторно</p>
+    <p class="figure">{{ notifications_summary.recurrent_count }}</p>
   </article>
-  <article class="rounded-3xl border border-white/60 bg-white/80 p-5">
-    <p class="text-xs uppercase tracking-[0.24em] text-stone-500">История квитирования</p>
-    <p class="mt-3 text-3xl font-semibold">{{ notifications_summary.history_count }}</p>
-    <p class="mt-2 text-sm text-stone-600">обновлено {{ backoffice_notifications_generated_at|date:"d.m.Y H:i" }}</p>
+  <article class="sheet">
+    <p class="fine eyebrow">История квитирования</p>
+    <p class="figure">{{ notifications_summary.history_count }}</p>
+    <p>обновлено {{ backoffice_notifications_generated_at|date:"d.m.Y H:i" }}</p>
   </article>
 </section>

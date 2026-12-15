@@ -1,43 +1,43 @@
 {% extends "base.html" %}
 
-{% block body_class %}min-h-screen bg-[linear-gradient(180deg,_#f7f3ea_0%,_#efe6d8_100%)] text-ink-900{% endblock %}
+{% block body_class %}site{% endblock %}
 
 {% block content %}
-<div class="w-full px-2 py-8 sm:px-3 lg:px-4">
-  <header class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)] backdrop-blur">
-    <div class="flex flex-col gap-6 xl:flex-row xl:items-start xl:justify-between">
-      <div class="max-w-3xl">
-        <p class="text-xs uppercase tracking-[0.24em] text-brand-700">FreshBalance Backoffice</p>
-        <h1 class="mt-3 font-serif text-4xl text-ink-900">{% block backoffice_heading %}{% endblock %}</h1>
-        <p class="mt-4 text-sm leading-7 text-stone-700">{% block backoffice_intro %}{% endblock %}</p>
+<div>
+  <header class="sheet">
+    <div class="stack">
+      <div>
+        <p class="fine eyebrow positive">FreshBalance · Смена</p>
+        <h1>{% block backoffice_heading %}{% endblock %}</h1>
+        <p>{% block backoffice_intro %}{% endblock %}</p>
       </div>
-      <div class="flex flex-wrap gap-3">
-        <div class="inline-flex items-center rounded-full border border-stone-300 bg-white px-4 py-2 text-sm text-stone-700">
+      <div class="cluster">
+        <div class="cluster tag">
           {{ request.user.get_username }}{% if current_role_label %} • {{ current_role_label }}{% endif %}
         </div>
-        <a class="inline-flex rounded-full border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-stone-700 transition hover:border-brand-500 hover:text-brand-700" href="/">
-          Публичная витрина
+        <a class="cluster positive tag" href="/">
+          Меню кафе
         </a>
         {% if request.user.is_superuser %}
-          <a class="inline-flex rounded-full bg-brand-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-700" href="/admin/">
+          <a class="cluster tag" href="/admin/">
             Admin
           </a>
         {% endif %}
         <form method="post" action="{% url 'staff_logout' %}">
           {% csrf_token %}
-          <button type="submit" class="inline-flex rounded-full border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-stone-700 transition hover:border-brand-500 hover:text-brand-700">
+          <button type="submit" class="cluster positive tag">
             Выйти
           </button>
         </form>
       </div>
     </div>
 
-    <nav class="mt-6 flex flex-wrap gap-3">
+    <nav class="cluster">
       {% for item in backoffice_nav %}
         <a
-          class="inline-flex rounded-full px-4 py-2 text-sm font-semibold transition {% if item.is_active %}bg-ink-900 text-white{% else %}border border-stone-300 bg-white text-stone-700 hover:border-brand-500 hover:text-brand-700{% endif %}"
+          class="{% if item.is_active %} is-current {% endif %}"
           href="{{ item.url }}"
-        >
+>
           {{ item.label }}
         </a>
       {% endfor %}
@@ -45,9 +45,9 @@
   </header>
 
   {% if messages %}
-    <section class="mt-6 space-y-3">
+    <section class="stack">
       {% for message in messages %}
-        <div class="rounded-3xl border px-5 py-4 text-sm {% if message.tags == 'error' %}border-red-300/40 bg-red-50 text-red-700{% else %}border-brand-500/20 bg-brand-50 text-brand-700{% endif %}">
+        <div class="{% if message.tags == 'error' %} danger {% else %} positive {% endif %}">
           {{ message }}
         </div>
       {% endfor %}
@@ -55,7 +55,7 @@
   {% endif %}
 
   {% if backoffice_alerts_live_url %}
-    <div class="mt-6" data-backoffice-alerts-root data-live-url="{{ backoffice_alerts_live_url }}" data-ws-path="{{ backoffice_alerts_ws_path }}">
+    <div  data-backoffice-alerts-root data-live-url="{{ backoffice_alerts_live_url }}" data-ws-path="{{ backoffice_alerts_ws_path }}">
       <div data-backoffice-alerts-panel>
         {% include "core/partials/backoffice_alerts.html" %}
       </div>

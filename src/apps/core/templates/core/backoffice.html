@@ -8,62 +8,62 @@
 
 {% block backoffice_content %}
 <div data-backoffice-live-root data-live-url="{{ backoffice_live_url }}" data-ws-path="{{ backoffice_live_ws_path }}">
-  <section class="mt-6 flex items-center gap-3">
-    <span data-live-status class="rounded-full border border-brand-500/20 bg-brand-50 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-brand-700">
+  <section class="cluster">
+    <span data-live-status class="fine eyebrow positive tag">
       live sync
     </span>
   </section>
 
-  <div class="mt-6" data-overview-metrics>
+  <div  data-overview-metrics>
     {% include "core/partials/backoffice_overview_metrics.html" %}
   </div>
 
-  <section class="mt-6 grid gap-6 xl:grid-cols-[1.15fr_0.85fr]">
-    <div class="space-y-6">
-      <section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
-        <h2 class="text-2xl font-semibold text-ink-900">Рабочие пространства</h2>
-        <div class="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-          <a class="rounded-[1.75rem] border border-stone-200/70 bg-stone-50/80 p-5 transition hover:border-brand-500 hover:bg-white" href="{% url 'backoffice_inventory' %}">
-            <p class="text-xs uppercase tracking-[0.18em] text-brand-700">Менеджер</p>
-            <h3 class="mt-3 text-xl font-semibold text-ink-900">Склад и приемка</h3>
-            <p class="mt-2 text-sm leading-6 text-stone-700">Партии, сроки, минимальные остатки и поставки.</p>
+  <section class="cards">
+    <div class="stack">
+      <section class="sheet">
+        <h2 class="figure">Рабочие пространства</h2>
+        <div class="cards">
+          <a class="sheet" href="{% url 'backoffice_inventory' %}">
+            <p class="fine eyebrow positive">Менеджер</p>
+            <h3>Склад и приемка</h3>
+            <p>Партии, сроки, минимальные остатки и поставки.</p>
           </a>
-          <a class="rounded-[1.75rem] border border-stone-200/70 bg-stone-50/80 p-5 transition hover:border-brand-500 hover:bg-white" href="{% url 'backoffice_shift_open' %}">
-            <p class="text-xs uppercase tracking-[0.18em] text-brand-700">Управление</p>
-            <h3 class="mt-3 text-xl font-semibold text-ink-900">Открытие смены</h3>
-            <p class="mt-2 text-sm leading-6 text-stone-700">Старт кассы, состав смены и запуск рабочего дня.</p>
+          <a class="sheet" href="{% url 'backoffice_shift_open' %}">
+            <p class="fine eyebrow positive">Управление</p>
+            <h3>Открытие смены</h3>
+            <p>Старт кассы, состав смены и запуск рабочего дня.</p>
           </a>
-          <a class="rounded-[1.75rem] border border-stone-200/70 bg-stone-50/80 p-5 transition hover:border-brand-500 hover:bg-white" href="{% url 'backoffice_stocktake' %}">
-            <p class="text-xs uppercase tracking-[0.18em] text-brand-700">Менеджер</p>
-            <h3 class="mt-3 text-xl font-semibold text-ink-900">Инвентаризация</h3>
-            <p class="mt-2 text-sm leading-6 text-stone-700">Фактический пересчет остатков, недостачи и излишки.</p>
+          <a class="sheet" href="{% url 'backoffice_stocktake' %}">
+            <p class="fine eyebrow positive">Менеджер</p>
+            <h3>Инвентаризация</h3>
+            <p>Фактический пересчет остатков, недостачи и излишки.</p>
           </a>
-          <a class="rounded-[1.75rem] border border-stone-200/70 bg-stone-50/80 p-5 transition hover:border-brand-500 hover:bg-white" href="{% url 'backoffice_procurement' %}">
-            <p class="text-xs uppercase tracking-[0.18em] text-brand-700">Управление</p>
-            <h3 class="mt-3 text-xl font-semibold text-ink-900">Закупки и поставщики</h3>
-            <p class="mt-2 text-sm leading-6 text-stone-700">Заказы поставщикам, приемка и пополнение минимальных остатков.</p>
+          <a class="sheet" href="{% url 'backoffice_procurement' %}">
+            <p class="fine eyebrow positive">Управление</p>
+            <h3>Закупки и поставщики</h3>
+            <p>Заказы поставщикам, приемка и пополнение минимальных остатков.</p>
           </a>
-          <a class="rounded-[1.75rem] border border-stone-200/70 bg-stone-50/80 p-5 transition hover:border-brand-500 hover:bg-white" href="{% url 'backoffice_shift_close' %}">
-            <p class="text-xs uppercase tracking-[0.18em] text-brand-700">Управление</p>
-            <h3 class="mt-3 text-xl font-semibold text-ink-900">Закрытие смены</h3>
-            <p class="mt-2 text-sm leading-6 text-stone-700">Итоги по заказам, выручке, списаниям и финальной инвентаризации.</p>
+          <a class="sheet" href="{% url 'backoffice_shift_close' %}">
+            <p class="fine eyebrow positive">Управление</p>
+            <h3>Закрытие смены</h3>
+            <p>Итоги по заказам, выручке, списаниям и финальной инвентаризации.</p>
           </a>
           {% if has_reports_access %}
-            <a class="rounded-[1.75rem] border border-stone-200/70 bg-stone-50/80 p-5 transition hover:border-brand-500 hover:bg-white" href="{% url 'backoffice_reports' %}">
-              <p class="text-xs uppercase tracking-[0.18em] text-brand-700">Директор</p>
-              <h3 class="mt-3 text-xl font-semibold text-ink-900">Отчеты и аналитика</h3>
-              <p class="mt-2 text-sm leading-6 text-stone-700">Выручка, топ-позиции, списания и расход ингредиентов.</p>
+            <a class="sheet" href="{% url 'backoffice_reports' %}">
+              <p class="fine eyebrow positive">Директор</p>
+              <h3>Отчеты и аналитика</h3>
+              <p>Выручка, топ-позиции, списания и расход ингредиентов.</p>
             </a>
           {% endif %}
-          <a class="rounded-[1.75rem] border border-stone-200/70 bg-stone-50/80 p-5 transition hover:border-brand-500 hover:bg-white" href="{% url 'backoffice_order_create' %}">
-            <p class="text-xs uppercase tracking-[0.18em] text-brand-700">Официант</p>
-            <h3 class="mt-3 text-xl font-semibold text-ink-900">Оформление заказа</h3>
-            <p class="mt-2 text-sm leading-6 text-stone-700">Выбор позиций, комментарий для кухни и фиксация оплаты.</p>
+          <a class="sheet" href="{% url 'backoffice_order_create' %}">
+            <p class="fine eyebrow positive">Официант</p>
+            <h3>Оформление заказа</h3>
+            <p>Выбор позиций, комментарий для кухни и фиксация оплаты.</p>
           </a>
-          <a class="rounded-[1.75rem] border border-stone-200/70 bg-stone-50/80 p-5 transition hover:border-brand-500 hover:bg-white" href="{% url 'backoffice_kitchen' %}">
-            <p class="text-xs uppercase tracking-[0.18em] text-brand-700">Бариста</p>
-            <h3 class="mt-3 text-xl font-semibold text-ink-900">Кухня и очередь</h3>
-            <p class="mt-2 text-sm leading-6 text-stone-700">Статусы приготовления, выдача и визуальный контроль потока.</p>
+          <a class="sheet" href="{% url 'backoffice_kitchen' %}">
+            <p class="fine eyebrow positive">Бариста</p>
+            <h3>Кухня и очередь</h3>
+            <p>Статусы приготовления, выдача и визуальный контроль потока.</p>
           </a>
         </div>
       </section>
@@ -76,13 +76,13 @@
         {% include "core/partials/backoffice_overview_cash_analytics.html" %}
       </div>
 
-      <section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
-        <h2 class="text-2xl font-semibold text-ink-900">Доменные приложения</h2>
-        <div class="mt-5 grid gap-4 md:grid-cols-2">
+      <section class="sheet">
+        <h2 class="figure">Доменные приложения</h2>
+        <div class="cards">
           {% for module in modules %}
-            <article class="rounded-3xl border border-stone-200/70 bg-stone-50/80 p-4">
-              <h3 class="text-lg font-semibold text-ink-900">{{ module.title }}</h3>
-              <p class="mt-2 text-sm leading-6 text-stone-700">{{ module.text }}</p>
+            <article class="sheet">
+              <h3>{{ module.title }}</h3>
+              <p>{{ module.text }}</p>
             </article>
           {% endfor %}
         </div>
@@ -94,19 +94,19 @@
     </div>
   </section>
 
-  <section class="mt-6 rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
-    <h2 class="text-2xl font-semibold text-ink-900">Роли и ответственность</h2>
-    <div class="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-5">
+  <section class="sheet">
+    <h2 class="figure">Роли и ответственность</h2>
+    <div class="cards">
       {% for role in roles %}
-        <article class="rounded-3xl border border-stone-200/70 bg-stone-50/80 p-4">
-          <h3 class="text-lg font-semibold text-ink-900">{{ role.name }}</h3>
-          <p class="mt-2 text-sm leading-6 text-stone-700">{{ role.focus }}</p>
+        <article class="sheet">
+          <h3>{{ role.name }}</h3>
+          <p>{{ role.focus }}</p>
         </article>
       {% endfor %}
     </div>
   </section>
 
-  <div class="mt-6" data-overview-bottom-panels>
+  <div  data-overview-bottom-panels>
     {% include "core/partials/backoffice_overview_bottom_panels.html" %}
   </div>
 </div>
@@ -140,9 +140,9 @@
       function setStatus(text, theme = "brand") {
         if (!statusNode) return;
         const classNameByTheme = {
-          brand: "rounded-full border border-brand-500/20 bg-brand-50 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-brand-700",
-          muted: "rounded-full border border-stone-300 bg-white px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-stone-600",
-          warning: "rounded-full border border-accent-500/20 bg-accent-500/10 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-accent-700",
+          brand: "tag positive",
+          muted: "tag fine",
+          warning: "tag warning",
         };
         statusNode.className = classNameByTheme[theme] || classNameByTheme.brand;
         statusNode.textContent = text;
