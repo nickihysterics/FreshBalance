@@ -8,39 +8,39 @@
 
 {% block backoffice_content %}
 <div data-backoffice-live-root data-live-url="{{ backoffice_live_url }}" data-ws-path="{{ backoffice_live_ws_path }}">
-  <section class="mt-6 flex flex-wrap items-center gap-3">
-    <a href="{{ export_csv_url }}" class="rounded-2xl border border-stone-300 bg-white px-5 py-3 text-sm font-semibold uppercase tracking-[0.12em] text-stone-700 transition hover:border-brand-500 hover:text-brand-700">
+  <section class="cluster">
+    <a href="{{ export_csv_url }}" class="eyebrow positive">
       Экспорт CSV
     </a>
-    <a href="{{ export_xlsx_url }}" class="rounded-2xl border border-stone-300 bg-white px-5 py-3 text-sm font-semibold uppercase tracking-[0.12em] text-stone-700 transition hover:border-brand-500 hover:text-brand-700">
+    <a href="{{ export_xlsx_url }}" class="eyebrow positive">
       Экспорт XLSX
     </a>
-    <span data-live-status class="rounded-full border border-brand-500/20 bg-brand-50 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-brand-700">
+    <span data-live-status class="fine eyebrow positive tag">
       live sync
     </span>
   </section>
 
-  <div class="mt-6" data-stocktake-metrics>
+  <div  data-stocktake-metrics>
     {% include "core/partials/backoffice_stocktake_metrics.html" %}
   </div>
 
-  <div class="mt-6" data-stocktake-success>
+  <div  data-stocktake-success>
     {% include "core/partials/backoffice_stocktake_success.html" %}
   </div>
 
-  <section class="mt-6 grid gap-6 xl:grid-cols-[1.2fr_0.8fr]">
-    <section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
-      <h2 class="text-2xl font-semibold text-ink-900">Новый пересчет</h2>
-      <form method="post" class="mt-5 space-y-6">
+  <section class="cards">
+    <section class="sheet">
+      <h2 class="figure">Новый пересчет</h2>
+      <form method="post" class="stack">
         {% csrf_token %}
 
         <div>
-          <label class="mb-2 block text-xs font-semibold uppercase tracking-[0.12em] text-stone-500" for="{{ form.comment.id_for_label }}">
+          <label class="fine eyebrow" for="{{ form.comment.id_for_label }}">
             {{ form.comment.label }}
           </label>
           {{ form.comment }}
           {% if form.comment.errors %}
-            <div class="mt-2 text-sm text-red-600">
+            <div class="danger">
               {% for error in form.comment.errors %}
                 <p>{{ error }}</p>
               {% endfor %}
@@ -48,59 +48,59 @@
           {% endif %}
         </div>
 
-        <label class="flex items-center gap-3 rounded-3xl border border-stone-200/70 bg-stone-50/80 px-4 py-3 text-sm text-stone-700">
+        <label class="cluster sheet">
           {{ form.is_shift_close }}
           <span>{{ form.is_shift_close.label }}</span>
         </label>
 
         {% if form.non_field_errors %}
-          <div class="rounded-3xl border border-red-300/40 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <div class="danger">
             {% for error in form.non_field_errors %}
               <p>{{ error }}</p>
             {% endfor %}
           </div>
         {% endif %}
 
-        <div class="space-y-3">
+        <div class="stack">
           {% for row in count_rows %}
-            <article class="rounded-3xl border {% if row.difference_quantity > 0 %}border-brand-500/20 bg-brand-50/60{% elif row.difference_quantity < 0 %}border-accent-500/20 bg-accent-500/10{% else %}border-stone-200/70 bg-stone-50/80{% endif %} p-4">
-              <div class="grid gap-4 lg:grid-cols-[1.1fr_0.8fr_0.8fr_0.8fr_1fr] lg:items-end">
+            <article class="{% if row.difference_quantity > 0 %}  {% elif row.difference_quantity < 0 %}  {% else %}  {% endif %}">
+              <div class="cards">
                 <div>
-                  <h3 class="text-base font-semibold text-ink-900">{{ row.ingredient.name }}</h3>
-                  <p class="mt-1 text-xs uppercase tracking-[0.12em] text-stone-500">
+                  <h3>{{ row.ingredient.name }}</h3>
+                  <p class="fine eyebrow">
                     Системный остаток {{ row.expected_quantity }} {{ row.ingredient.get_unit_display }}
                   </p>
                 </div>
-                <div class="text-sm text-stone-700">
-                  <p class="font-semibold text-ink-900">Факт</p>
-                  <div class="mt-2">
+                <div>
+                  <p>Факт</p>
+                  <div>
                     {{ row.field }}
                   </div>
                   {% if row.field.errors %}
-                    <div class="mt-2 text-sm text-red-600">
+                    <div class="danger">
                       {% for error in row.field.errors %}
                         <p>{{ error }}</p>
                       {% endfor %}
                     </div>
                   {% endif %}
                 </div>
-                <div class="text-sm text-stone-700">
-                  <p class="font-semibold text-ink-900">Разница</p>
-                  <p class="mt-2">
+                <div>
+                  <p>Разница</p>
+                  <p>
                     {% if row.difference_quantity > 0 %}+{% endif %}{{ row.difference_quantity }} {{ row.ingredient.get_unit_display }}
                   </p>
                 </div>
-                <div class="text-sm text-stone-700">
-                  <p class="font-semibold text-ink-900">Статус</p>
-                  <p class="mt-2">
+                <div>
+                  <p>Статус</p>
+                  <p>
                     {% if row.difference_quantity > 0 %}Излишек{% elif row.difference_quantity < 0 %}Недостача{% else %}Совпадает{% endif %}
                   </p>
                 </div>
                 <div>
-                  <p class="mb-2 text-xs font-semibold uppercase tracking-[0.12em] text-stone-500">Причина</p>
+                  <p class="fine eyebrow">Причина</p>
                   {{ row.reason_field }}
                   {% if row.reason_field.errors %}
-                    <div class="mt-2 text-sm text-red-600">
+                    <div class="danger">
                       {% for error in row.reason_field.errors %}
                         <p>{{ error }}</p>
                       {% endfor %}
@@ -108,11 +108,11 @@
                   {% endif %}
                 </div>
               </div>
-              <div class="mt-4">
-                <p class="mb-2 text-xs font-semibold uppercase tracking-[0.12em] text-stone-500">Комментарий</p>
+              <div>
+                <p class="fine eyebrow">Комментарий</p>
                 {{ row.note_field }}
                 {% if row.note_field.errors %}
-                  <div class="mt-2 text-sm text-red-600">
+                  <div class="danger">
                     {% for error in row.note_field.errors %}
                       <p>{{ error }}</p>
                     {% endfor %}
@@ -123,7 +123,7 @@
           {% endfor %}
         </div>
 
-        <button type="submit" class="w-full rounded-2xl bg-brand-500 px-5 py-4 text-sm font-semibold uppercase tracking-[0.12em] text-white transition hover:bg-brand-700">
+        <button type="submit" class="eyebrow">
           Зафиксировать инвентаризацию
         </button>
       </form>
@@ -134,32 +134,32 @@
     </div>
   </section>
 
-  <section class="mt-6 rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
-    <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+  <section class="sheet">
+    <div class="stack">
       <div>
-        <h2 class="text-2xl font-semibold text-ink-900">Отчет по расхождениям</h2>
-        <p class="mt-2 text-sm text-stone-700">Сводка по инвентаризациям за выбранный период: причины, недостачи, излишки и проблемные ингредиенты.</p>
+        <h2 class="figure">Отчет по расхождениям</h2>
+        <p>Сводка по инвентаризациям за выбранный период: причины, недостачи, излишки и проблемные ингредиенты.</p>
       </div>
-      <form method="get" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <form method="get" class="cards">
         <div>
-          <label class="mb-2 block text-xs font-semibold uppercase tracking-[0.12em] text-stone-500" for="{{ report_filter_form.date_from.id_for_label }}">
+          <label class="fine eyebrow" for="{{ report_filter_form.date_from.id_for_label }}">
             {{ report_filter_form.date_from.label }}
           </label>
           {{ report_filter_form.date_from }}
         </div>
         <div>
-          <label class="mb-2 block text-xs font-semibold uppercase tracking-[0.12em] text-stone-500" for="{{ report_filter_form.date_to.id_for_label }}">
+          <label class="fine eyebrow" for="{{ report_filter_form.date_to.id_for_label }}">
             {{ report_filter_form.date_to.label }}
           </label>
           {{ report_filter_form.date_to }}
         </div>
-        <button type="submit" class="rounded-2xl bg-ink-900 px-4 py-3 text-sm font-semibold text-white transition hover:bg-brand-700">
+        <button type="submit">
           Обновить
         </button>
       </form>
     </div>
 
-    <div class="mt-6" data-stocktake-report-body>
+    <div  data-stocktake-report-body>
       {% include "core/partials/backoffice_stocktake_report.html" %}
     </div>
   </section>
@@ -192,9 +192,9 @@
       function setStatus(text, theme = "brand") {
         if (!statusNode) return;
         const classes = {
-          brand: "rounded-full border border-brand-500/20 bg-brand-50 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-brand-700",
-          muted: "rounded-full border border-stone-300 bg-white px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-stone-600",
-          warning: "rounded-full border border-accent-500/20 bg-accent-500/10 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-accent-700",
+          brand: "tag positive",
+          muted: "tag fine",
+          warning: "tag warning",
         };
         statusNode.className = classes[theme] || classes.brand;
         statusNode.textContent = text;

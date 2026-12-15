@@ -1,18 +1,18 @@
-<section class="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-  <article class="rounded-3xl bg-ink-900 p-5 text-white">
-    <p class="text-xs uppercase tracking-[0.24em] text-brand-100/70">Ингредиенты</p>
-    <p class="mt-3 text-3xl font-semibold">{{ ingredients_count }}</p>
+<section class="cards">
+  <article class="sheet">
+    <p class="fine eyebrow">Ингредиенты</p>
+    <p class="figure">{{ ingredients_count }}</p>
   </article>
-  <article class="rounded-3xl border border-white/60 bg-white/80 p-5">
-    <p class="text-xs uppercase tracking-[0.24em] text-stone-500">На минимуме</p>
-    <p class="mt-3 text-3xl font-semibold">{{ low_stock_ingredients|length }}</p>
+  <article class="sheet">
+    <p class="fine eyebrow">На минимуме</p>
+    <p class="figure">{{ low_stock_ingredients|length }}</p>
   </article>
-  <article class="rounded-3xl border border-white/60 bg-white/80 p-5">
-    <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Скоро истекут</p>
-    <p class="mt-3 text-3xl font-semibold">{{ expiring_batches|length }}</p>
+  <article class="sheet">
+    <p class="fine eyebrow">Скоро истекут</p>
+    <p class="figure">{{ expiring_batches|length }}</p>
   </article>
-  <article class="rounded-3xl border border-white/60 bg-white/80 p-5">
-    <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Стоп-лист</p>
-    <p class="mt-3 text-3xl font-semibold">{{ stop_list_items|length }}</p>
+  <article class="sheet">
+    <p class="fine eyebrow">Стоп-лист</p>
+    <p class="figure">{{ stop_list_items|length }}</p>
   </article>
 </section>

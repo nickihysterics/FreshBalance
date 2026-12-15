@@ -1,22 +1,22 @@
-<section class="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
-  <article class="rounded-3xl bg-ink-900 p-5 text-white">
-    <p class="text-xs uppercase tracking-[0.24em] text-brand-100/70">Инвентаризации</p>
-    <p class="mt-3 text-3xl font-semibold">{{ summary.sessions_count }}</p>
+<section class="cards">
+  <article class="sheet">
+    <p class="fine eyebrow">Инвентаризации</p>
+    <p class="figure">{{ summary.sessions_count }}</p>
   </article>
-  <article class="rounded-3xl border border-white/60 bg-white/80 p-5">
-    <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Закрытия смены</p>
-    <p class="mt-3 text-3xl font-semibold">{{ summary.shift_close_sessions_count }}</p>
+  <article class="sheet">
+    <p class="fine eyebrow">Закрытия смены</p>
+    <p class="figure">{{ summary.shift_close_sessions_count }}</p>
   </article>
-  <article class="rounded-3xl border border-white/60 bg-white/80 p-5">
-    <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Строки с расхождением</p>
-    <p class="mt-3 text-3xl font-semibold">{{ summary.discrepancy_lines_count }}</p>
+  <article class="sheet">
+    <p class="fine eyebrow">Строки с расхождением</p>
+    <p class="figure">{{ summary.discrepancy_lines_count }}</p>
   </article>
-  <article class="rounded-3xl border border-white/60 bg-white/80 p-5">
-    <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Недостачи</p>
-    <p class="mt-3 text-3xl font-semibold">{{ summary.shortage_lines_count }}</p>
+  <article class="sheet">
+    <p class="fine eyebrow">Недостачи</p>
+    <p class="figure">{{ summary.shortage_lines_count }}</p>
   </article>
-  <article class="rounded-3xl border border-white/60 bg-white/80 p-5">
-    <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Излишки</p>
-    <p class="mt-3 text-3xl font-semibold">{{ summary.surplus_lines_count }}</p>
+  <article class="sheet">
+    <p class="fine eyebrow">Излишки</p>
+    <p class="figure">{{ summary.surplus_lines_count }}</p>
   </article>
 </section>

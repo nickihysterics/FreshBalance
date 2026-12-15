@@ -8,42 +8,42 @@
 
 {% block backoffice_content %}
 <div data-backoffice-live-root data-live-url="{{ backoffice_live_url }}" data-ws-path="{{ backoffice_live_ws_path }}">
-  <section class="mt-6 rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
-    <div class="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+  <section class="sheet">
+    <div class="stack">
       <div>
-        <p class="text-xs uppercase tracking-[0.24em] text-stone-500">Экспорт склада</p>
-        <h2 class="mt-2 text-2xl font-semibold text-ink-900">Выгрузка остатков, партий и стоп-листа</h2>
-        <p class="mt-2 max-w-2xl text-sm leading-6 text-stone-600">
+        <p class="fine eyebrow">Экспорт склада</p>
+        <h2 class="figure">Выгрузка остатков, партий и стоп-листа</h2>
+        <p>
           Экспорт включает текущие остатки, дефицит, партии, список стоп-позиций и последние движения склада.
         </p>
       </div>
-      <div class="flex flex-wrap items-center gap-2">
-        <a href="?export=csv" class="rounded-2xl border border-stone-300 bg-white px-5 py-3 text-sm font-semibold uppercase tracking-[0.12em] text-stone-700 transition hover:border-brand-500 hover:text-brand-700">
+      <div class="cluster">
+        <a href="?export=csv" class="eyebrow positive">
           CSV
         </a>
-        <a href="?export=xlsx" class="rounded-2xl border border-stone-300 bg-white px-5 py-3 text-sm font-semibold uppercase tracking-[0.12em] text-stone-700 transition hover:border-brand-500 hover:text-brand-700">
+        <a href="?export=xlsx" class="eyebrow positive">
           XLSX
         </a>
-        <span data-live-status class="rounded-full border border-brand-500/20 bg-brand-50 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-brand-700">
+        <span data-live-status class="fine eyebrow positive tag">
           live sync
         </span>
       </div>
     </div>
   </section>
 
-  <div class="mt-6" data-inventory-metrics>
+  <div  data-inventory-metrics>
     {% include "core/partials/backoffice_inventory_metrics.html" %}
   </div>
 
-  <section class="mt-6 grid gap-6 xl:grid-cols-[0.9fr_1.1fr]">
-    <div class="space-y-6">
-      <section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
-        <h2 class="text-2xl font-semibold text-ink-900">Приемка новой партии</h2>
-        <form method="post" class="mt-5 space-y-4">
+  <section class="cards">
+    <div class="stack">
+      <section class="sheet">
+        <h2 class="figure">Приемка новой партии</h2>
+        <form method="post" class="stack">
           {% csrf_token %}
           <input type="hidden" name="inventory_action" value="receipt">
           {% if receipt_form.non_field_errors %}
-            <div class="rounded-3xl border border-red-300/40 bg-red-50 px-4 py-3 text-sm text-red-700">
+            <div class="danger">
               {% for error in receipt_form.non_field_errors %}
                 <p>{{ error }}</p>
               {% endfor %}
@@ -52,12 +52,12 @@
 
           {% for field in receipt_form %}
             <div>
-              <label class="mb-2 block text-xs font-semibold uppercase tracking-[0.12em] text-stone-500" for="{{ field.id_for_label }}">
+              <label class="fine eyebrow" for="{{ field.id_for_label }}">
                 {{ field.label }}
               </label>
               {{ field }}
               {% if field.errors %}
-                <div class="mt-2 text-sm text-red-600">
+                <div class="danger">
                   {% for error in field.errors %}
                     <p>{{ error }}</p>
                   {% endfor %}
@@ -66,19 +66,19 @@
             </div>
           {% endfor %}
 
-          <button type="submit" class="w-full rounded-2xl bg-brand-500 px-5 py-4 text-sm font-semibold uppercase tracking-[0.12em] text-white transition hover:bg-brand-700">
+          <button type="submit" class="eyebrow">
             Оформить приход
           </button>
         </form>
       </section>
 
-      <section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
-        <h2 class="text-2xl font-semibold text-ink-900">Ручное списание по причине</h2>
-        <form method="post" class="mt-5 space-y-4">
+      <section class="sheet">
+        <h2 class="figure">Ручное списание по причине</h2>
+        <form method="post" class="stack">
           {% csrf_token %}
           <input type="hidden" name="inventory_action" value="writeoff">
           {% if writeoff_form.non_field_errors %}
-            <div class="rounded-3xl border border-red-300/40 bg-red-50 px-4 py-3 text-sm text-red-700">
+            <div class="danger">
               {% for error in writeoff_form.non_field_errors %}
                 <p>{{ error }}</p>
               {% endfor %}
@@ -87,12 +87,12 @@
 
           {% for field in writeoff_form %}
             <div>
-              <label class="mb-2 block text-xs font-semibold uppercase tracking-[0.12em] text-stone-500" for="{{ field.id_for_label }}">
+              <label class="fine eyebrow" for="{{ field.id_for_label }}">
                 {{ field.label }}
               </label>
               {{ field }}
               {% if field.errors %}
-                <div class="mt-2 text-sm text-red-600">
+                <div class="danger">
                   {% for error in field.errors %}
                     <p>{{ error }}</p>
                   {% endfor %}
@@ -101,7 +101,7 @@
             </div>
           {% endfor %}
 
-          <button type="submit" class="w-full rounded-2xl bg-accent-500 px-5 py-4 text-sm font-semibold uppercase tracking-[0.12em] text-ink-900 transition hover:bg-[#f0aa48]">
+          <button type="submit" class="eyebrow">
             Выполнить списание
           </button>
         </form>
@@ -113,7 +113,7 @@
     </div>
   </section>
 
-  <div class="mt-6" data-inventory-bottom-panels>
+  <div  data-inventory-bottom-panels>
     {% include "core/partials/backoffice_inventory_bottom_panels.html" %}
   </div>
 </div>
@@ -144,9 +144,9 @@
       function setStatus(text, theme = "brand") {
         if (!statusNode) return;
         const classes = {
-          brand: "rounded-full border border-brand-500/20 bg-brand-50 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-brand-700",
-          muted: "rounded-full border border-stone-300 bg-white px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-stone-600",
-          warning: "rounded-full border border-accent-500/20 bg-accent-500/10 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-accent-700",
+          brand: "tag positive",
+          muted: "tag fine",
+          warning: "tag warning",
         };
         statusNode.className = classes[theme] || classes.brand;
         statusNode.textContent = text;

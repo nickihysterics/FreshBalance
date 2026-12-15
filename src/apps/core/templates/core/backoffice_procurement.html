@@ -8,35 +8,35 @@
 
 {% block backoffice_content %}
 <div data-backoffice-live-root data-live-url="{{ backoffice_live_url }}" data-ws-path="{{ backoffice_live_ws_path }}">
-  <section class="mt-6 flex flex-wrap items-center gap-3">
-    <a href="{{ export_csv_url }}" class="rounded-2xl border border-stone-300 bg-white px-5 py-3 text-sm font-semibold uppercase tracking-[0.12em] text-stone-700 transition hover:border-brand-500 hover:text-brand-700">
+  <section class="cluster">
+    <a href="{{ export_csv_url }}" class="eyebrow positive">
       Экспорт CSV
     </a>
-    <a href="{{ export_xlsx_url }}" class="rounded-2xl border border-stone-300 bg-white px-5 py-3 text-sm font-semibold uppercase tracking-[0.12em] text-stone-700 transition hover:border-brand-500 hover:text-brand-700">
+    <a href="{{ export_xlsx_url }}" class="eyebrow positive">
       Экспорт XLSX
     </a>
-    <span data-live-status class="rounded-full border border-brand-500/20 bg-brand-50 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-brand-700">
+    <span data-live-status class="fine eyebrow positive tag">
       live sync
     </span>
   </section>
 
-  <div class="mt-6" data-procurement-metrics>
+  <div  data-procurement-metrics>
     {% include "core/partials/backoffice_procurement_metrics.html" %}
   </div>
 
-  <div class="mt-6" data-procurement-success>
+  <div  data-procurement-success>
     {% include "core/partials/backoffice_procurement_success.html" %}
   </div>
 
-  <section class="mt-6 grid gap-6 xl:grid-cols-[0.92fr_1.08fr]">
-    <div class="space-y-6">
-      <section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
-        <h2 class="text-2xl font-semibold text-ink-900">Новый поставщик</h2>
-        <form method="post" class="mt-5 space-y-4">
+  <section class="cards">
+    <div class="stack">
+      <section class="sheet">
+        <h2 class="figure">Новый поставщик</h2>
+        <form method="post" class="stack">
           {% csrf_token %}
           <input type="hidden" name="procurement_action" value="create_supplier">
           {% if supplier_form.non_field_errors %}
-            <div class="rounded-3xl border border-red-300/40 bg-red-50 px-4 py-3 text-sm text-red-700">
+            <div class="danger">
               {% for error in supplier_form.non_field_errors %}
                 <p>{{ error }}</p>
               {% endfor %}
@@ -45,12 +45,12 @@
 
           {% for field in supplier_form %}
             <div>
-              <label class="mb-2 block text-xs font-semibold uppercase tracking-[0.12em] text-stone-500" for="{{ field.id_for_label }}">
+              <label class="fine eyebrow" for="{{ field.id_for_label }}">
                 {{ field.label }}
               </label>
               {{ field }}
               {% if field.errors %}
-                <div class="mt-2 text-sm text-red-600">
+                <div class="danger">
                   {% for error in field.errors %}
                     <p>{{ error }}</p>
                   {% endfor %}
@@ -59,7 +59,7 @@
             </div>
           {% endfor %}
 
-          <button type="submit" class="w-full rounded-2xl bg-brand-500 px-5 py-4 text-sm font-semibold uppercase tracking-[0.12em] text-white transition hover:bg-brand-700">
+          <button type="submit" class="eyebrow">
             Добавить поставщика
           </button>
         </form>
@@ -70,17 +70,17 @@
       </div>
     </div>
 
-    <div class="space-y-6">
-      <section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
-        <h2 class="text-2xl font-semibold text-ink-900">Сформировать заказ поставщику</h2>
-        <form method="post" class="mt-5 space-y-6">
+    <div class="stack">
+      <section class="sheet">
+        <h2 class="figure">Сформировать заказ поставщику</h2>
+        <form method="post" class="stack">
           {% csrf_token %}
           <input type="hidden" name="procurement_action" value="create_order">
           {% if selected_supplier %}
             <input type="hidden" name="supplier_filter" value="{{ selected_supplier.pk }}">
           {% endif %}
           {% if purchase_order_form.non_field_errors %}
-            <div class="rounded-3xl border border-red-300/40 bg-red-50 px-4 py-3 text-sm text-red-700">
+            <div class="danger">
               {% for error in purchase_order_form.non_field_errors %}
                 <p>{{ error }}</p>
               {% endfor %}
@@ -88,21 +88,21 @@
           {% endif %}
 
           {% if selected_supplier %}
-            <div class="rounded-3xl border border-brand-500/20 bg-brand-50 px-4 py-4 text-sm text-brand-700">
-              Форма отфильтрована по поставщику <span class="font-semibold">{{ selected_supplier.name }}</span>.
+            <div class="positive">
+              Форма отфильтрована по поставщику <span>{{ selected_supplier.name }}</span>.
               Показываются только закрепленные ингредиенты.
             </div>
           {% endif %}
 
-          <div class="grid gap-4 md:grid-cols-2">
+          <div class="cards">
             <div>
-              <label class="mb-2 block text-xs font-semibold uppercase tracking-[0.12em] text-stone-500" for="{{ purchase_order_form.supplier.id_for_label }}">
+              <label class="fine eyebrow" for="{{ purchase_order_form.supplier.id_for_label }}">
                 {{ purchase_order_form.supplier.label }}
               </label>
               {{ purchase_order_form.supplier }}
             </div>
             <div>
-              <label class="mb-2 block text-xs font-semibold uppercase tracking-[0.12em] text-stone-500" for="{{ purchase_order_form.expected_for.id_for_label }}">
+              <label class="fine eyebrow" for="{{ purchase_order_form.expected_for.id_for_label }}">
                 {{ purchase_order_form.expected_for.label }}
               </label>
               {{ purchase_order_form.expected_for }}
@@ -110,42 +110,42 @@
           </div>
 
           <div>
-            <label class="mb-2 block text-xs font-semibold uppercase tracking-[0.12em] text-stone-500" for="{{ purchase_order_form.comment.id_for_label }}">
+            <label class="fine eyebrow" for="{{ purchase_order_form.comment.id_for_label }}">
               {{ purchase_order_form.comment.label }}
             </label>
             {{ purchase_order_form.comment }}
           </div>
 
-          <div class="space-y-3">
+          <div class="stack">
             {% for row in purchase_order_rows %}
-              <article class="rounded-3xl border {% if row.is_low_stock %}border-accent-500/20 bg-accent-500/10{% else %}border-stone-200/70 bg-stone-50/80{% endif %} p-4">
-                <div class="grid gap-4 lg:grid-cols-[1.3fr_0.9fr_0.9fr_1fr] lg:items-end">
+              <article class="{% if row.is_low_stock %}  {% else %}  {% endif %}">
+                <div class="cards">
                   <div>
-                    <h3 class="text-base font-semibold text-ink-900">{{ row.ingredient.name }}</h3>
-                    <p class="mt-1 text-xs uppercase tracking-[0.12em] text-stone-500">
+                    <h3>{{ row.ingredient.name }}</h3>
+                    <p class="fine eyebrow">
                       Доступно {{ row.ingredient.available_quantity }} {{ row.ingredient.get_unit_display }} при минимуме {{ row.ingredient.min_stock_level }} {{ row.ingredient.get_unit_display }}
                     </p>
-                    <p class="mt-1 text-xs text-stone-500">
+                    <p class="fine">
                       {% if row.preferred_supplier %}Закреплен за {{ row.preferred_supplier.name }}{% else %}Основной поставщик не назначен{% endif %}
                     </p>
                   </div>
-                  <div class="text-sm text-stone-700">
-                    <p class="font-semibold text-ink-900">Рекомендация</p>
-                    <p class="mt-1">{{ row.recommended_quantity }} {{ row.ingredient.get_unit_display }}</p>
-                  </div>
-                  <div class="text-sm text-stone-700">
-                    <p class="font-semibold text-ink-900">Статус</p>
-                    <p class="mt-1">{% if row.is_low_stock %}Нужно пополнение{% else %}В норме{% endif %}</p>
+                  <div>
+                    <p>Рекомендация</p>
+                    <p>{{ row.recommended_quantity }} {{ row.ingredient.get_unit_display }}</p>
                   </div>
                   <div>
-                    <label class="mb-2 block text-xs font-semibold uppercase tracking-[0.12em] text-stone-500" for="{{ row.field.id_for_label }}">
+                    <p>Статус</p>
+                    <p>{% if row.is_low_stock %}Нужно пополнение{% else %}В норме{% endif %}</p>
+                  </div>
+                  <div>
+                    <label class="fine eyebrow" for="{{ row.field.id_for_label }}">
                       Заказать
                     </label>
                     {{ row.field }}
                   </div>
                 </div>
                 {% if row.field.errors %}
-                  <div class="mt-2 text-sm text-red-600">
+                  <div class="danger">
                     {% for error in row.field.errors %}
                       <p>{{ error }}</p>
                     {% endfor %}
@@ -153,13 +153,13 @@
                 {% endif %}
               </article>
             {% empty %}
-              <p class="rounded-3xl border border-dashed border-stone-300 px-4 py-5 text-sm text-stone-600">
+              <p class="sheet">
                 Для выбранного поставщика пока не закреплены ингредиенты.
               </p>
             {% endfor %}
           </div>
 
-          <button type="submit" class="w-full rounded-2xl bg-accent-500 px-5 py-4 text-sm font-semibold uppercase tracking-[0.12em] text-ink-900 transition hover:bg-[#f0aa48]">
+          <button type="submit" class="eyebrow">
             Сформировать заказ поставщику
           </button>
         </form>
@@ -167,7 +167,7 @@
     </div>
   </section>
 
-  <section class="mt-6 grid gap-6 xl:grid-cols-[1.05fr_0.95fr]">
+  <section class="cards">
     <div data-procurement-recent-orders>
       {% include "core/partials/backoffice_procurement_recent_orders.html" %}
     </div>
@@ -206,9 +206,9 @@
       function setStatus(text, theme = "brand") {
         if (!statusNode) return;
         const classes = {
-          brand: "rounded-full border border-brand-500/20 bg-brand-50 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-brand-700",
-          muted: "rounded-full border border-stone-300 bg-white px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-stone-600",
-          warning: "rounded-full border border-accent-500/20 bg-accent-500/10 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-accent-700",
+          brand: "tag positive",
+          muted: "tag fine",
+          warning: "tag warning",
         };
         statusNode.className = classes[theme] || classes.brand;
         statusNode.textContent = text;

@@ -1,24 +1,24 @@
-<section class="rounded-[2rem] border border-white/60 bg-white/80 p-6 shadow-[0_18px_50px_rgba(76,62,45,0.10)]">
-  <h2 class="text-2xl font-semibold text-ink-900">Последние заказы поставщикам</h2>
-  <div class="mt-5 space-y-3">
+<section class="sheet">
+  <h2 class="figure">Последние заказы поставщикам</h2>
+  <div class="stack">
     {% for purchase_order in recent_purchase_orders %}
-      <article class="rounded-3xl border border-stone-200/70 bg-stone-50/80 p-4">
-        <div class="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+      <article class="sheet">
+        <div class="stack">
           <div>
-            <div class="flex items-center gap-3">
-              <h3 class="text-base font-semibold text-ink-900">{{ purchase_order.number }}</h3>
-              <span class="rounded-full bg-white px-3 py-1 text-xs font-semibold uppercase tracking-[0.12em] text-stone-500">
+            <div class="cluster">
+              <h3>{{ purchase_order.number }}</h3>
+              <span class="fine eyebrow tag">
                 {{ purchase_order.get_status_display }}
               </span>
             </div>
-            <p class="mt-2 text-sm text-stone-700">{{ purchase_order.supplier.name }}</p>
-            <p class="mt-1 text-xs text-stone-500">
+            <p>{{ purchase_order.supplier.name }}</p>
+            <p class="fine">
               {% if purchase_order.expected_for %}Ожидается {{ purchase_order.expected_for|date:"d.m.Y" }}{% endif %}
               {% if purchase_order.created_by %} • {{ purchase_order.created_by.get_username }}{% endif %}
             </p>
-            <div class="mt-3 flex flex-wrap gap-2">
+            <div class="cluster">
               {% for item in purchase_order.items.all %}
-                <span class="rounded-full bg-white px-3 py-2 text-xs font-semibold uppercase tracking-[0.12em] text-stone-500">
+                <span class="fine eyebrow tag">
                   {{ item.ingredient.name }} • {{ item.quantity }} {{ item.ingredient.get_unit_display }}
                 </span>
               {% endfor %}
@@ -26,14 +26,14 @@
           </div>
 
           {% if purchase_order.status == "pending" %}
-            <form method="post" class="shrink-0">
+            <form method="post">
               {% csrf_token %}
               <input type="hidden" name="procurement_action" value="receive_order">
               <input type="hidden" name="purchase_order_id" value="{{ purchase_order.pk }}">
               {% if selected_supplier %}
                 <input type="hidden" name="supplier_filter" value="{{ selected_supplier.pk }}">
               {% endif %}
-              <button type="submit" class="rounded-2xl bg-brand-500 px-4 py-3 text-sm font-semibold text-white transition hover:bg-brand-700">
+              <button type="submit">
                 Принять на склад
               </button>
             </form>
@@ -41,7 +41,7 @@
         </div>
       </article>
     {% empty %}
-      <p class="rounded-3xl border border-dashed border-stone-300 px-4 py-5 text-sm text-stone-600">
+      <p class="sheet">
         Заказов поставщикам пока нет.
       </p>
     {% endfor %}
